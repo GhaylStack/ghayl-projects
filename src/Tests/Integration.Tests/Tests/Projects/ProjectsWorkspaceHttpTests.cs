@@ -9,6 +9,7 @@ using Integration.Tests.Infrastructure.Extensions;
 using Microsoft.AspNetCore.Identity;
 
 using System.Text.Json;
+using System.Security.Cryptography;
 
 namespace Integration.Tests.Tests.Projects;
 
@@ -50,6 +51,11 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
         var forbidden = await viewer.PostAsJsonAsync(Prefix + "/manage", command);
         forbidden.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
+        var tree = await CommitAsync(admin, Prefix + "/manage",
+            command with { revision = revision + 1, action = "portfolio", operation = Guid.NewGuid() });
+        var portfolio = tree.GetProperty("portfolios").EnumerateArray().Single(x =>
+            x.GetProperty("title").GetString() == code).GetProperty("id").GetGuid();
+
         var tenant = $"iso-{code}";
         var email = $"admin-{code}@example.com";
         await CreateTenantAsync(admin, tenant, email);
@@ -58,9 +64,184 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
         var isolated = await other.GetFromJsonAsync<JsonElement>(Prefix + "/workspace");
         isolated.GetProperty("revision").GetInt64().ShouldBe(0L);
         isolated.GetProperty("data").GetProperty("initiatives").GetArrayLength().ShouldBe(0);
+        isolated.GetProperty("data").GetProperty("rollups").GetArrayLength().ShouldBe(0);
+        (await other.PostAsJsonAsync(Prefix + "/manage", new
+        {
+            revision = 0, action = "portfolio", parent = portfolio, title = "Nested", owner = "Lead", operation = Guid.NewGuid()
+        })).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         var foreign = await other.PostAsJsonAsync(Prefix + "/manage",
             new { revision = 0, action = "project", parent = id, title = "Foreign", owner = "Test", operation = Guid.NewGuid() });
         foreign.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+    }
+
+    private static async Task<JsonElement> CommitAsync(HttpClient client, string url, object command)
+    {
+        using var response = await client.PostAsJsonAsync(url, command);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data");
+    }
+
+    [Fact]
+    public async Task Original_manage_and_update_fingerprints_replay_without_accepting_changed_planning_fields()
+    {
+        using var admin = await _auth.CreateRootAdminClientAsync();
+        var unit = await OrganizationScenario.UnitAsync(admin, await OrganizationScenario.TypeAsync(admin));
+        var manage = $"{Prefix}/manage?unit={unit}";
+        var update = $"{Prefix}/update?unit={unit}";
+        var initiative = new { revision = 0, action = "initiative", title = "Clinic", owner = "Team", operation = Guid.NewGuid() };
+        var initial = await CommitAsync(admin, manage, initiative);
+        var parent = initial.GetProperty("initiatives")[0].GetProperty("id").GetGuid();
+        var project = await CommitAsync(admin, manage,
+            new { revision = 1, action = "project", parent, title = "Survey", owner = "Team", operation = Guid.NewGuid() });
+        var id = project.GetProperty("projects")[0].GetProperty("id").GetGuid();
+        var item = new { revision = 2, action = "item", id, title = "Visit", owner = "Team", due = "2026-12-13", operation = Guid.NewGuid() };
+        var expected = await CommitAsync(admin, update, item);
+
+        // Reproduce the ordered, PascalCase DTOs used to hash requests before planning fields existed.
+        using var scope = _factory.Services.CreateScope();
+        var services = scope.ServiceProvider;
+        var tenantId = TestConstants.RootTenantId;
+        var tenant = await services.GetRequiredService<IMultiTenantStore<AppTenantInfo>>().GetAsync(tenantId);
+        services.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        var db = services.GetRequiredService<ProjectsDbContext>();
+        async Task VerifyLegacyHashAsync(Guid operation, object dto)
+        {
+            var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(dto)));
+            (await db.Database.SqlQuery<string>($"""
+                SELECT "Fingerprint" AS "Value" FROM projects."Changes"
+                WHERE "TenantId" = {tenantId} AND "UnitId" = {unit} AND "Operation" = {operation}
+                """).SingleAsync()).ShouldBe(hash);
+        }
+        await VerifyLegacyHashAsync(initiative.operation, new
+        {
+            Revision = 0, Action = "initiative", Title = "Clinic", Owner = "Team", Parent = (Guid?)null,
+            Next = (string?)null, Baseline = (decimal?)null, Current = (decimal?)null, Target = (decimal?)null,
+            Observed = (DateOnly?)null, Objective = (string?)null, RiskOwner = (string?)null, Review = (DateOnly?)null,
+            Member = (Guid?)null, Operation = initiative.operation
+        });
+        await VerifyLegacyHashAsync(item.operation, new
+        {
+            Revision = 2, Action = "item", Id = id, Title = "Visit", Owner = "Team", Due = "2026-12-13",
+            Prerequisite = (Guid?)null, Milestone = false, Phase = (string?)null, Start = (DateOnly?)null,
+            Member = (Guid?)null, Operation = item.operation
+        });
+        JsonElement.DeepEquals(await CommitAsync(admin, manage, initiative), expected).ShouldBeTrue();
+        JsonElement.DeepEquals(await CommitAsync(admin, update, item), expected).ShouldBeTrue();
+        (await admin.PostAsJsonAsync(update, new { item.revision, item.action, item.id, item.title, item.owner,
+            item.due, item.operation, estimateHours = 4 })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var state = await admin.GetFromJsonAsync<JsonElement>($"{Prefix}/workspace?unit={unit}");
+        state.GetProperty("revision").GetInt64().ShouldBe(3L);
+    }
+
+    [Fact]
+    public async Task Unit_planning_projects_load_without_moving_committed_work_and_rechecks_access_on_replay()
+    {
+        using var admin = await _auth.CreateRootAdminClientAsync();
+        var type = await OrganizationScenario.TypeAsync(admin);
+        var unit = await OrganizationScenario.UnitAsync(admin, type);
+        var sibling = await OrganizationScenario.UnitAsync(admin, type);
+        const string view = "Permissions.Projects.Workspace.View";
+        const string manage = "Permissions.Projects.Workspace.Manage";
+        var (userId, email) = await new OrganizationScenario(_factory).CreateUserAsync(admin, view, manage);
+        var validFromUtc = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var membership = await OrganizationScenario.PostIdAsync(admin, $"units/{unit}/memberships", new { id = unit, userId, validFromUtc });
+        await OrganizationScenario.PostIdAsync(admin, $"units/{unit}/grants", new { id = unit, userId, permission = view, validFromUtc });
+        using var lead = await _auth.CreateAuthenticatedClientAsync(email, TestConstants.DefaultPassword);
+        var read = $"{Prefix}/workspace?unit={unit}";
+        var write = $"{Prefix}/manage?unit={unit}";
+        var update = $"{Prefix}/update?unit={unit}";
+        const string owner = "Planning";
+        var calendar = new
+        {
+            revision = 0, operation = Guid.NewGuid(), action = "calendar", owner, title = "Muscat",
+            weekdays = new[] { 0, 1, 2, 3, 4 }, hoursPerDay = 8, daysOff = new[] { "2026-12-14" }
+        };
+        (await lead.PostAsJsonAsync(write, calendar)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        await OrganizationScenario.PostIdAsync(admin, $"units/{unit}/grants", new { id = unit, userId, permission = manage, validFromUtc });
+        var resources = await CommitAsync(lead, write, calendar);
+        var resourceId = resources.GetProperty("calendars")[0].GetProperty("id").GetGuid();
+        var portfolio = new { revision = 1, operation = Guid.NewGuid(), action = "portfolio", title = "Region", owner };
+        var root = (await CommitAsync(lead, write, portfolio)).GetProperty("portfolios")[0].GetProperty("id").GetGuid();
+        var nested = await CommitAsync(lead, write, new { revision = 2, operation = Guid.NewGuid(), action = "portfolio", title = "District", owner, parent = root });
+        var child = nested.GetProperty("portfolios")[1].GetProperty("id").GetGuid();
+        (await lead.PostAsJsonAsync(write, new { revision = 3, operation = Guid.NewGuid(), action = "movePortfolio",
+            id = root, parent = child, portfolio.title, owner })).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        var initiative = await CommitAsync(lead, write, new { revision = 3, operation = Guid.NewGuid(), action = "initiative", title = "الوصول", owner, parent = child });
+        var parent = initiative.GetProperty("initiatives")[0].GetProperty("id").GetGuid();
+        var project = await CommitAsync(lead, write, new { revision = 4, operation = Guid.NewGuid(), action = "project", title = "Clinic", owner, parent });
+        var id = project.GetProperty("projects")[0].GetProperty("id").GetGuid();
+        var task = new
+        {
+            revision = 5, operation = Guid.NewGuid(), action = "item", id, title = "Survey", owner,
+            resourceId, estimateHours = 12, start = "2026-12-11", due = "2026-12-15"
+        };
+        (await admin.PostAsJsonAsync(update, task with { start = "2026-12-14", due = "2026-12-14" }))
+            .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        await CommitAsync(admin, update, task);
+        var committed = await CommitAsync(admin, update, task with
+        {
+            revision = 6, operation = Guid.NewGuid(), title = "Permit", estimateHours = 4, start = "2026-12-15"
+        });
+        // Fri/Sat and the Monday exception leave only Sunday and Tuesday for the 12-hour survey.
+        var loads = committed.GetProperty("loads");
+        loads.GetArrayLength().ShouldBe(2);
+        loads[0].GetProperty("date").GetString().ShouldBe("2026-12-13");
+        loads[0].GetProperty("hours").GetDecimal().ShouldBe(6m);
+        loads[1].GetProperty("date").GetString().ShouldBe("2026-12-15");
+        loads[1].GetProperty("hours").GetDecimal().ShouldBe(10m);
+        loads[1].GetProperty("capacity").GetDecimal().ShouldBe(8m);
+        loads[1].GetProperty("overloaded").GetBoolean().ShouldBeTrue();
+        var survey = committed.GetProperty("items")[0].GetProperty("id").GetGuid();
+        var scenario = new
+        {
+            revision = 7, operation = Guid.NewGuid(), action = "scenario", title = "Alternative", owner,
+            id = survey, start = "2026-12-16", due = "2026-12-17", version = 1
+        };
+        var simulated = await CommitAsync(lead, write, scenario);
+        var first = simulated.GetProperty("scenarios")[0];
+        first.GetProperty("baseRevision").GetInt64().ShouldBe(7L);
+        first.GetProperty("actor").GetGuid().ShouldBe(userId);
+        first.GetProperty("originalDue").GetString().ShouldBe(task.due);
+        first.GetProperty("loads").EnumerateArray().Count(x => x.GetProperty("hours").GetDecimal() == 6m).ShouldBe(2);
+        first.GetProperty("loads").EnumerateArray().Any(x => x.GetProperty("overloaded").GetBoolean()).ShouldBeFalse();
+        (await lead.PostAsJsonAsync(write, scenario with { due = "2026-12-16" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await lead.PostAsJsonAsync(write, scenario with { operation = Guid.NewGuid(), revision = 8 }))
+            .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        var next = scenario with { revision = 8, operation = Guid.NewGuid(), version = 2, due = "2026-12-16" };
+        var race = await Task.WhenAll(lead.PostAsJsonAsync(write, next),
+            lead.PostAsJsonAsync(write, next with { operation = Guid.NewGuid() }));
+        race.Count(r => r.StatusCode == HttpStatusCode.Conflict).ShouldBe(1);
+        race.Count(r => r.StatusCode == HttpStatusCode.OK).ShouldBe(1);
+        foreach (var result in race) result.Dispose();
+        var replay = await CommitAsync(lead, write, scenario);
+        var versions = replay.GetProperty("scenarios");
+        versions.GetArrayLength().ShouldBe(2);
+        JsonElement.DeepEquals(first, versions[0]).ShouldBeTrue();
+        versions[1].GetProperty("version").GetInt32().ShouldBe(2);
+        versions[1].GetProperty("loads").EnumerateArray().Any(x => x.GetProperty("overloaded").GetBoolean()).ShouldBeTrue();
+        foreach (var field in new[] { "initiatives", "portfolios", "projects", "items", "loads", "rollups" })
+            JsonElement.DeepEquals(replay.GetProperty(field), committed.GetProperty(field)).ShouldBeTrue(field);
+
+        var siblingData = (await admin.GetFromJsonAsync<JsonElement>($"{Prefix}/workspace?unit={sibling}")).GetProperty("data");
+        foreach (var field in new[] { "calendars", "loads", "scenarios", "portfolios", "rollups" })
+            siblingData.GetProperty(field).GetArrayLength().ShouldBe(0);
+        (await admin.PostAsync($"/api/v1/organizations/units/{unit}/memberships/{membership}/end", null)).EnsureSuccessStatusCode();
+        (await lead.GetAsync(read)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await lead.PostAsJsonAsync(write, scenario)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var done = await CommitAsync(admin, update, new { revision = 9, operation = Guid.NewGuid(), action = "complete", id = survey });
+        done.GetProperty("loads").GetArrayLength().ShouldBe(1);
+        done.GetProperty("loads")[0].GetProperty("hours").GetDecimal().ShouldBe(4m);
+        JsonElement.DeepEquals(done.GetProperty("scenarios"), versions).ShouldBeTrue();
+        var rollups = done.GetProperty("rollups");
+        rollups.GetArrayLength().ShouldBe(2);
+        foreach (var node in new[] { child, root })
+        {
+            var row = rollups.EnumerateArray().Single(x => x.GetProperty("portfolioId").GetGuid() == node);
+            row.GetProperty("projects").GetInt32().ShouldBe(1);
+            row.GetProperty("done").GetInt32().ShouldBe(1);
+            row.GetProperty("total").GetInt32().ShouldBe(2);
+            row.GetProperty("estimateHours").GetDecimal().ShouldBe(16m);
+        }
     }
 
     [Fact]
