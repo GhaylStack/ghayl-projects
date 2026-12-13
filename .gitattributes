@@ -31,3 +31,14 @@ src/ThirdParty/Finbuckle/** -text
 # Keep the third-party font license files byte-for-byte as distributed upstream.
 clients/*/public/fonts/licenses/*.txt -text -whitespace
 licenses/packages/Microsoft.Data.SqlClient.SNI.runtime/7.1.2/LICENSE.txt -text -whitespace
+
+# The handbook is shipped verbatim from Git archives and checked against a fresh build.
+site/**/*.html text eol=lf
+site/**/*.json text eol=lf
+site/docs/assets/*.js text eol=lf
+site/docs/assets/*.css text eol=lf
+site/docs/assets/*.svg text eol=lf
+site/docs/assets/*.txt text eol=lf
+site/docs/assets/*.md text eol=lf
+site/docs/assets/LICENSE text eol=lf
+site/docs/assets/NOTICE text eol=lf
