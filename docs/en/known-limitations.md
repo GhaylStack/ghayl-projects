@@ -14,4 +14,4 @@ The browser tests use simulated HTTP responses. Verify real persistence, access 
 
 [Testing](testing.md) · [Roadmap](roadmap.md)
 
-Calendars, daily workload, versioned simulations and nested portfolio totals are included in this review. A scenario moves one task without changing live dates. Groups share the workspace access boundary. See [limits and recovery](../CLOSURE.md).
+Calendars, daily workload, versioned simulations and nested portfolio totals are included in this review. A scenario moves one task without changing live dates. Groups share the workspace access boundary. Each workspace permits 100 calendars, 100 scenario versions and 100 groups. Forecasts support 366 inclusive days per task and 25,000 resource-day rows overall. See CLOSURE.md in the source archive for recovery steps.
