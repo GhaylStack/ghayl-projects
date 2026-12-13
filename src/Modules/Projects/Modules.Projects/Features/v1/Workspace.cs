@@ -97,6 +97,7 @@ internal sealed class Workspace
 
     private bool CanLink(WorkItem item, Guid? prerequisite)
     {
+        if (item.Active && prerequisite is Guid required && !Items.Exists(x => x.Id == required && x.Done)) return false;
         var visited = new HashSet<Guid> { item.Id };
         var project = Items.ToDictionary(x => x.Id);
         while (prerequisite is Guid id)

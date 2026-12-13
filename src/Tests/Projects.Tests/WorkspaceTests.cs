@@ -13,7 +13,7 @@ public sealed class WorkspaceTests
         Assert.True(board.Manage(new(1, "project", "Clinic", "Facilities", board.Initiatives.Single().Id), "lead"));
         Guid project = board.Projects.Single().Id;
         var due = new DateOnly(2026, 12, 13);
-        foreach (string title in new[] { "Survey", "Plan", "Approve" })
+        foreach (string title in new[] { "Survey", "Plan", "Approve", "Independent" })
         {
             Assert.True(board.Update(new(2, "item", project, title, "Alex", due), "owner"));
         }
@@ -27,7 +27,11 @@ public sealed class WorkspaceTests
         Assert.False(Link(0, ids[0]));
         Assert.False(Link(0, Guid.NewGuid()));
         Assert.False(Finish(1));
+        Assert.True(board.Update(new(3, "start", ids[0]), "owner"));
         Assert.True(Finish(0));
+        Assert.True(board.Update(new(4, "start", ids[1]), "owner"));
+        Assert.False(Link(1, ids[3]));
+        Assert.Equal(ids[0], board.Items[1].Prerequisite);
         Assert.True(Finish(1));
         Assert.True(Finish(2));
         Assert.False(Link(2, ids[0]));

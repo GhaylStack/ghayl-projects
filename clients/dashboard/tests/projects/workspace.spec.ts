@@ -61,12 +61,16 @@ test("Unit report weights items, follows a cross-project blocker and clears revo
     notes: [],
   };
   let revoked = false;
+  let pause = false;
+  let resume!: () => void;
+  const release = new Promise<void>(resolve => { resume = resolve; });
   await page.route("**/api/v1/identity/permissions", route => route.fulfill({ json: ["Permissions.Projects.Workspace.View"] }));
   await page.route("**/api/v1/projects/units", route => route.fulfill({ json: [{ id: "a", name: "Facilities" }] }));
-  await page.route("**/api/v1/projects/workspace*", route => {
+  await page.route("**/api/v1/projects/workspace*", async route => {
     if (!route.request().url().includes("?unit=a")) {
       return route.fulfill({ json: { revision: 0, data: { initiatives: [], projects: [], items: [], notes: [] } } });
     }
+    if (pause) await release;
     if (revoked) return route.fulfill({ status: 403, json: { title: "Denied" } });
     return route.fulfill({ json: { revision: 1, data: { ...data, items: data.items.map((item, i) =>
       i === 0 ? { ...item, done: false, prerequisite: "1" } : { ...item, done: i === 2 }) } } });
@@ -81,10 +85,26 @@ test("Unit report weights items, follows a cross-project blocker and clears revo
   await page.keyboard.press("Enter");
   await expect(page.locator("#task-1")).toBeFocused();
   await expect(page.locator("article")).toHaveCount(9);
-  revoked = true;
   let downloads = 0;
   page.on("download", () => downloads++);
-  await page.getByText("Export filtered report").click();
+  const button = page.getByText("Export filtered report");
+  pause = true;
+  await button.click();
+  await expect(button).toBeDisabled();
+  await page.locator('input[type="search"]').fill("absent");
+  await expect(page.locator("article")).toHaveCount(0);
+  resume();
+  await expect(button).toBeEnabled();
+  await page.locator('input[type="search"]').clear();
+  await expect(page.locator("article")).toHaveCount(9);
+  expect(downloads).toBe(0);
+  // Same revision with different contents, e.g. following recovery.
+  data.items[1].title = "Recovered";
+  await button.click();
+  await expect(page.locator("#task-1")).toContainText("Recovered");
+  expect(downloads).toBe(0);
+  revoked = true;
+  await button.click();
   await expect(page.getByText(/Could not open the workspace/)).toBeVisible();
   await expect(page.locator("article")).toHaveCount(0);
   expect(downloads).toBe(0);

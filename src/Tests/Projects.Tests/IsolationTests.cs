@@ -40,7 +40,10 @@ public sealed class IsolationTests
         user.IsAuthenticated().Returns(true);
         user.GetUserId().Returns(Guid.NewGuid());
         user.GetTenant().Returns("a");
-        await service.ApplyAsync(0, (_, _) => true, null, "write", "edit", ct: ct);
+        var missing = await service.ApplyAsync(0, (_, _) => true, null, "write", "edit", ct: ct);
+        Assert.Equal(422, Assert.IsAssignableFrom<IStatusCodeHttpResult>(missing).StatusCode);
+        Assert.False(await first.Changes.AnyAsync(ct));
+        await service.ApplyAsync(0, (_, _) => true, null, "write", "edit", Guid.NewGuid(), ct: ct);
         Assert.Equal(1L, (await first.Workspaces.SingleAsync(ct)).Revision);
 
         await using var second = new ProjectsDbContext(other, options, settings, environment);
@@ -51,7 +54,7 @@ public sealed class IsolationTests
             await wrong.ApplyAsync(0, (_, _) => true, null, "write", "edit", ct: ct));
         Assert.False(await second.Workspaces.AnyAsync(ct));
         user.GetTenant().Returns("b");
-        var stale = await wrong.ApplyAsync(1, (_, _) => true, null, "write", "edit", ct: ct);
+        var stale = await wrong.ApplyAsync(1, (_, _) => true, null, "write", "edit", Guid.NewGuid(), ct: ct);
         Assert.Equal(409, Assert.IsAssignableFrom<IStatusCodeHttpResult>(stale).StatusCode);
         Assert.False(await second.Workspaces.AnyAsync(ct));
 

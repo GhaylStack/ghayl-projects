@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/use-auth";
@@ -27,7 +27,10 @@ type Filter = typeof filters[number];
 function Portfolio({ subject, permissions }: Access) {
   const { t, i18n } = useTranslation("projects");
   const [unit, switchUnit] = useState("");
-  const units = useQuery({ queryKey: ["project-units", ...subject], queryFn: readUnits, retry: false, gcTime: 0 });
+  const units = useQuery({
+    queryKey: ["project-units", ...subject], queryFn: readUnits, retry: false, gcTime: 0,
+    refetchInterval: unit ? 30_000 : false, refetchOnWindowFocus: "always",
+  });
   const unavailable = !!unit && (units.isError || !units.data?.some(u => u.id === unit));
   return <main className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
     <h1 className="text-2xl font-semibold">{t("heading")}</h1>
@@ -79,6 +82,9 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
   const [remembered, remember] = useState(false);
   const [editing, edit] = useState("");
   const [search, find] = useState("");
+  // Invalidate outstanding exports on a view change, including unmount on access loss.
+  const exportVersion = useRef(0);
+  useLayoutEffect(() => () => { exportVersion.current++; }, [selection, filter, search, query.data, query.isError]);
   const canUpdate = permissions.includes("Permissions.Projects.Workspace.Update");
   if (query.isError) return <div role="alert">{t("loadFailed")} <Button onClick={() => void query.refetch()}>{t("retry")}</Button></div>;
   if (!query.data) return <p role="status">{t("loading")}</p>;
@@ -112,8 +118,13 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
     [item.title, item.owner, item.phase].some(v => v?.toLowerCase().includes(search.trim().toLowerCase())));
   const scheduled = [...visible].sort((a, b) => a.due.localeCompare(b.due));
   const download = async () => {
+    const version = ++exportVersion.current;
     const fresh = await query.refetch();
-    if (!fresh.isSuccess || fresh.data.revision !== revision) return;
+    if (version !== exportVersion.current || !fresh.isSuccess || fresh.data.revision !== revision) return;
+    // Query structural sharing preserves the reference only for an unchanged snapshot.
+    // A restored portfolio can have different contents at the same revision.
+    if (fresh.data.data !== data ||
+        today !== new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Muscat" }).format(new Date())) return;
 
     const file = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), revision, initiative, project, items: visible, notes, measurements: data.measurements?.filter(m => m.initiativeId === initiative?.id) }, null, 2)], { type: "application/json" });
     const anchor = document.createElement("a");
@@ -197,7 +208,7 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
           </Button>)}
           <Button variant="outline" onClick={() => { localStorage.setItem(preference, filter); remember(true); }}>{t("remember")}</Button>
           {remembered && <span role="status">{t("remembered")}</span>}
-          <Button variant="outline" disabled={query.isFetching} onClick={() => void download()}>{t("export")}</Button>
+          <Button variant="outline" disabled={query.isFetching || save.isPending} onClick={() => void download()}>{t("export")}</Button>
         </div>
         <details>
           <summary className="cursor-pointer font-semibold">{t("timeline")}</summary>
@@ -241,7 +252,7 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
               {editing === item.id && <><label>{t("dependency")}<select className={choice} disabled={blocked} value={item.prerequisite ?? ""}
                 onChange={e => save.mutate({ operation: crypto.randomUUID(), revision, edit: { route: "update", action: "link", id: item.id, prerequisite: e.target.value || null } })}>
                 <option value="">{t("independent")}</option>
-                {data.items.filter(i => i.id !== item.id).map(i => <option key={i.id} value={i.id}>{data.projects.find(p => p.id === i.projectId)?.title} · {i.title} · {i.owner}</option>)}
+                {data.items.filter(i => i.id !== item.id && (!item.active || i.done || i.id === item.prerequisite)).map(i => <option key={i.id} value={i.id}>{data.projects.find(p => p.id === i.projectId)?.title} · {i.title} · {i.owner}</option>)}
               </select></label>
               <form key={revision} className="col-span-full grid gap-2 sm:grid-cols-2" onSubmit={submit(f => ({
                 route: "update", action: "revise", id: item.id, title: field(f, "title"), owner: field(f, "owner"),

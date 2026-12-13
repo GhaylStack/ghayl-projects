@@ -61,14 +61,13 @@ internal sealed class WorkspaceService(
         var actor = ScopedActor();
         if (actor is null || string.IsNullOrWhiteSpace(_tenantId) ||
             !await AllowedAsync(unit, actor, permission, ct).ConfigureAwait(false)) return Results.Forbid();
+        if (operation is not Guid operationId || operationId == Guid.Empty) return Results.UnprocessableEntity();
         var row = await LoadAsync(unit.GetValueOrDefault(), ct).ConfigureAwait(false);
-        if (operation == Guid.Empty) return Results.UnprocessableEntity();
         var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request)));
         async Task<IResult?> ReplayAsync()
         {
-            if (!operation.HasValue) return null;
             var previous = await db.Changes.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == _tenantId &&
-                x.UnitId == unit.GetValueOrDefault() && x.Operation == operation.Value, ct).ConfigureAwait(false);
+                x.UnitId == unit.GetValueOrDefault() && x.Operation == operationId, ct).ConfigureAwait(false);
             if (previous is null) return null;
             if (previous.Actor != actor || previous.Action != action || previous.Fingerprint != fingerprint)
                 return Results.Conflict();
@@ -106,7 +105,7 @@ internal sealed class WorkspaceService(
         db.Changes.Add(new WorkspaceChange
         {
             TenantId = _tenantId, UnitId = unit.GetValueOrDefault(), Revision = revision + 1,
-            Operation = operation ?? Guid.NewGuid(), Actor = actor, Action = action, Recorded = DateTimeOffset.UtcNow,
+            Operation = operationId, Actor = actor, Action = action, Recorded = DateTimeOffset.UtcNow,
             Fingerprint = fingerprint, Previous = before is null ? null : JsonSerializer.Serialize(before),
             Result = JsonSerializer.Serialize(after)
         });

@@ -29,10 +29,14 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
         var before = await admin.GetFromJsonAsync<JsonElement>(Prefix + "/workspace");
         long revision = before.GetProperty("revision").GetInt64();
         var code = Guid.NewGuid().ToString("N")[..8];
-        var command = new { revision, action = "initiative", title = code, owner = "Planning" };
+        var command = new { revision, action = "initiative", title = code, owner = "Planning", operation = Guid.NewGuid() };
+        (await admin.PostAsJsonAsync(Prefix + "/manage", new { revision, command.action, command.title, command.owner }))
+            .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await admin.PostAsJsonAsync(Prefix + "/manage", command with { operation = Guid.Empty }))
+            .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         var create = await admin.PostAsJsonAsync(Prefix + "/manage", command);
         create.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var stale = await admin.PostAsJsonAsync(Prefix + "/manage", command);
+        var stale = await admin.PostAsJsonAsync(Prefix + "/manage", command with { operation = Guid.NewGuid() });
         stale.StatusCode.ShouldBe(HttpStatusCode.Conflict);
 
         using var viewer = await CreateUserClientWithPermissionsAsync("reader", "Permissions.Projects.Workspace.View");
@@ -53,7 +57,7 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
         isolated.GetProperty("revision").GetInt64().ShouldBe(0L);
         isolated.GetProperty("data").GetProperty("initiatives").GetArrayLength().ShouldBe(0);
         var foreign = await other.PostAsJsonAsync(Prefix + "/manage",
-            new { revision = 0, action = "project", parent = id, title = "Foreign", owner = "Test" });
+            new { revision = 0, action = "project", parent = id, title = "Foreign", owner = "Test", operation = Guid.NewGuid() });
         foreign.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
     }
 
@@ -92,10 +96,10 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
         var snapshot = await editor.GetFromJsonAsync<JsonElement>(read);
         snapshot.GetProperty("revision").GetInt64().ShouldBe(1L);
         var goal = snapshot.GetProperty("data").GetProperty("initiatives")[0].GetProperty("id").GetGuid();
-        var project = new { revision = 1, action = "project", title = "Clinic", owner = "Team", parent = goal };
+        var project = new { revision = 1, action = "project", title = "Clinic", owner = "Team", parent = goal, operation = Guid.NewGuid() };
         (await admin.PostAsJsonAsync(manage, new { project.revision, project.action, project.title, project.owner,
-            project.parent, member = Guid.NewGuid() })).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
-        var race = await Task.WhenAll(admin.PostAsJsonAsync(manage, project), admin.PostAsJsonAsync(manage, project));
+            project.parent, project.operation, member = Guid.NewGuid() })).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        var race = await Task.WhenAll(admin.PostAsJsonAsync(manage, project), admin.PostAsJsonAsync(manage, project with { operation = Guid.NewGuid() }));
         race.Count(r => r.StatusCode == HttpStatusCode.OK).ShouldBe(1);
         race.Count(r => r.StatusCode == HttpStatusCode.Conflict).ShouldBe(1);
         var state = await admin.GetFromJsonAsync<JsonElement>(read);
@@ -103,20 +107,28 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
         foreach (var title in new[] { "Survey", "Approval" })
         {
             var revision = state.GetProperty("revision").GetInt64();
-            var result = await admin.PostAsJsonAsync(update, new { revision, action = "item", id, title, owner = "Alex", due = "2026-12-13" });
+            var result = await admin.PostAsJsonAsync(update, new { revision, operation = Guid.NewGuid(), action = "item", id, title, owner = "Alex", due = "2026-12-13" });
             result.EnsureSuccessStatusCode();
             state = await result.Content.ReadFromJsonAsync<JsonElement>();
         }
         var items = state.GetProperty("data").GetProperty("items");
         var a = items[0].GetProperty("id").GetGuid();
         var b = items[1].GetProperty("id").GetGuid();
-        (await admin.PostAsJsonAsync(update, new { revision = 4, action = "link", id = b, prerequisite = a })).EnsureSuccessStatusCode();
-        (await admin.PostAsJsonAsync(update, new { revision = 5, action = "link", id = a, prerequisite = b }))
+        (await admin.PostAsJsonAsync(update, new { revision = 4, action = "start", id = a }))
             .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
-        (await admin.PostAsJsonAsync(update, new { revision = 5, action = "complete", id = b }))
+        (await admin.PostAsJsonAsync(update, new { revision = 4, operation = Guid.NewGuid(), action = "link", id = b, prerequisite = a })).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync(update, new { revision = 5, operation = Guid.NewGuid(), action = "link", id = a, prerequisite = b }))
             .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
-        (await admin.PostAsJsonAsync(update, new { revision = 5, action = "complete", id = a })).EnsureSuccessStatusCode();
-        (await admin.PostAsJsonAsync(update, new { revision = 6, action = "complete", id = b })).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync(update, new { revision = 5, operation = Guid.NewGuid(), action = "complete", id = b }))
+            .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await admin.PostAsJsonAsync(update, new { revision = 5, operation = Guid.NewGuid(), action = "complete", id = a })).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync(update, new { revision = 6, operation = Guid.NewGuid(), action = "complete", id = b })).EnsureSuccessStatusCode();
+        using var outsider = await CreateUserClientWithPermissionsAsync("lead", view, "Permissions.Projects.Workspace.Manage");
+        (await outsider.GetAsync(read)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await outsider.PostAsJsonAsync(manage, command)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var viewer = await CreateUserClientWithPermissionsAsync("observer", view);
+        (await viewer.PostAsJsonAsync(Prefix + "/update", new { revision = 0, action = "complete", id = b, operation = Guid.NewGuid() }))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         using var replay = await admin.PostAsJsonAsync(manage, command);
         replay.EnsureSuccessStatusCode();
         var latest = await replay.Content.ReadFromJsonAsync<JsonElement>();
