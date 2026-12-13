@@ -18,13 +18,53 @@ Record a dated observation under **Outcome measurements**. Give each indicator a
 
 Search by title, phase or owner. Save one status filter per user, tenant and portfolio on this device. Search text is temporary. Export rechecks access and revision before downloading JSON with the visible tasks, project notes, initiative measurements and snapshot time. If another change arrives, review the refreshed data and export again. Protect downloaded files as you would the source.
 
+## Resource calendars and capacity
+
+Use two new, open tasks for this exercise. Select the shared workspace or an authorized unit and expand **Resources, scenarios and portfolios**.
+
+1. With Manage permission, create a resource calendar named “Clinic team”. Enter an owner and 8 hours per day. Select Sunday through Thursday and enter `2026-12-14` under **Days off**. Separate additional dates with commas. To change availability later, select the existing calendar to edit. An edit must leave at least one working day for every open task assigned to it.
+2. With Update permission, select that calendar on both tasks and enter 5 **Estimated hours** each. Set both due dates to `2026-12-13` and leave the start dates blank. Under **Daily workload**, Sunday shows 10 hours against a capacity of 8. **Over capacity** warns of the extra 2 hours. Saving does not move tasks automatically.
+3. For a task spanning several days, the estimate is divided over working days from start through due date. Earlier days get any extra hundredths of an hour. Without a start date only the due date counts. For example, a 5-hour task from 13 to 15 December uses 2.5 hours on Sunday and 2.5 on Tuesday because Monday is off.
+
+Allow 0.01 to 24 hours per working day and up to 366 distinct dates off per calendar. Each estimate must be positive and at most 10,000 hours, with up to two decimal places. The interval can span at most 366 calendar days including both ends. Work without an estimate consumes no capacity. Completing a task releases its hours while its estimate remains in portfolio totals.
+
+## Workload simulation
+
+Under **What-if scenarios**, select the second open, estimated task. Enter “Clinic cover”, an owner and both proposed dates. Try the original Sunday first and choose **Save simulation**. Repeat with the same name and set both dates to Tuesday `2026-12-15`. Expand versions 1 and 2. The second snapshot shows 5 hours on Tuesday without overload. The live Sunday workload still reads 10 hours.
+
+Each version tests one task on its existing resource. Its table covers that resource during the proposed interval. It keeps the original and proposed dates and the source workspace revision. It does not change committed dates, prerequisites or the hierarchy. To adopt a proposal, edit the live task separately and check the daily workload again.
+
+## Nested portfolios and permissions
+
+Create “Muscat” with **No parent**, then “Seeb” with Muscat as its parent. Enter owners and use **Assign initiative** to place the initiative containing both tasks in Seeb. For a single project containing only these tasks, each level shows one project, 0/2 complete and 10 estimated hours. Do not add parent and child totals together. Use **Move portfolio** to change the parent. Moving a portfolio beneath itself or a descendant is rejected.
+
+Each initiative belongs to at most one group. These groups organize work within the selected workspace. They grant no access or extra privacy. A task can depend on one task from another project or group in that workspace, never across units or tenants. Each workspace allows 100 calendars, 100 saved versions across all scenarios, 100 portfolio groups and 25,000 distinct resource and date pairs in the live workload.
+
+## Export a report or the plan
+
+- **Export filtered report (JSON)** saves `ghayl-projects.json` for the current selection, including visible tasks, project notes and initiative measurements.
+- **Export entire plan (JSON)** saves `ghayl-planning.json` across the authorized workspace regardless of the task filter. It includes initiatives, projects, tasks assigned to resource calendars, calendars, workload, simulations, portfolios and totals. Unestimated tasks are absent from the task list even when they contribute to the totals.
+
+Both downloads include the export time and revision. Review the scope before sharing. Access revocation cannot recall a downloaded file.
+
 ## API and access
 
 All routes start at `/api/v1/projects`. Grant `Permissions.Projects.Workspace.View` to read. Use GET `/units` for active authorized units and GET `/workspace` for data and revision. Append `?unit=<uuid>` to portfolio requests for unit data. Omitting it always selects the shared tenant scope. For a restricted portfolio, grant the same permissions through Organizations and maintain active membership in the destination unit. An inherited grant still requires membership in that unit. The explicit Organizations AccessAll permission retains its tenant-wide reach and still requires Projects permissions. Ending membership leaves grants intact, so revoke the grants too if access should stay withdrawn after rejoining. An open page clears restricted data on the next denied request or scope refresh. Previously downloaded files remain on the device.
 
-| Endpoint | Additional permission | Actions |
+| Endpoint | Workspace permissions | Actions |
 | --- | --- | --- |
-| POST `/manage` | Manage | initiative, project, health, measure |
-| POST `/update` | Update | item, revise, link, start, complete |
+| GET `/units` | View | Authorized units |
+| GET `/workspace` | View | Revision, workspace, daily loads and portfolio totals |
+| POST `/manage` | View + Manage | `initiative`, `project`, `health`, `measure`, `calendar`, `scenario`, `portfolio`, `movePortfolio`, `assignPortfolio` |
+| POST `/update` | View + Update | `item`, `revise`, `link`, `start`, `complete` |
+
+For planning writes, include the action, title and owner. Use the following fields with the revision and operation UUID.
+
+| Action | Fields |
+| --- | --- |
+| `calendar` | `weekdays` (Sunday 0 to Saturday 6), `hoursPerDay`, `daysOff` (ISO dates). Include the calendar `id` to edit. |
+| `item`, `revise` | Set `resourceId` and `estimateHours` together. On revision, omitting both retains the estimate. Set hours to 0 without a resource to remove it. |
+| `scenario` | Task `id`, `start`, `due` and next `version` for that title, beginning at 1. |
+| `portfolio`, `movePortfolio`, `assignPortfolio` | `parent` is the destination portfolio or null. Omit `id` to create. Use the portfolio ID to move or initiative ID to assign. |
 
 Send the current revision and a fresh operation UUID per edit. Retry an ambiguous response with the identical command, actor, scope and UUID. A matching replay returns the current view. A stale revision or conflicting reuse returns 409. Reload before reapplying. A rule violation returns 422. Access denial returns 403. The database stores actor, timestamp, previous and resulting record with the revision in one transaction. See [limits](known-limitations.md) and [migration and recovery](deployment.md).
