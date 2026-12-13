@@ -75,7 +75,16 @@ public sealed class OrganizationAccess(
             )
             SELECT "Id" AS "Value" FROM scope
             """);
-        return db.Units.Where(u => ids.Contains(u.Id));
+        var scoped = db.Units.Where(u => ids.Contains(u.Id));
+        if (!scopeProviders.Any(provider => provider.RequiresActiveMembership &&
+            provider.Permissions.Contains(permission, StringComparer.Ordinal)))
+            return scoped;
+
+        // Apply membership to the destination after expanding inherited grants. Both
+        // list and detail queries use the same predicate, including validity windows.
+        return scoped.Where(u => u.IsActive && db.Memberships.Any(m =>
+            m.OrganizationUnitId == u.Id && m.UserId == subject && m.EndedOnUtc == null &&
+            m.ValidFromUtc <= now && (m.ValidUntilUtc == null || m.ValidUntilUtc > now)));
     }
 
     public async Task<IReadOnlyList<ScopedOrganizationUnit>> ListActiveUnitsAsync(string permission, CancellationToken cancellationToken = default)

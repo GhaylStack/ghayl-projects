@@ -72,6 +72,9 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
         (await editor.GetAsync(read)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         var grant = await OrganizationScenario.PostIdAsync(admin, $"units/{unit}/grants",
             new { id = unit, userId, permission = view, validFromUtc = DateTimeOffset.UtcNow.AddMinutes(-1) });
+        (await editor.GetAsync(read)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        await OrganizationScenario.PostIdAsync(admin, $"units/{unit}/memberships",
+            new { id = unit, userId, validFromUtc = DateTimeOffset.UtcNow.AddMinutes(-1) });
         var command = new { revision = 0, action = "initiative", title = "الوصول", owner = "Team", operation = Guid.NewGuid() };
         (await admin.PostAsJsonAsync(manage, command)).EnsureSuccessStatusCode();
         (await admin.PostAsJsonAsync(manage, command)).EnsureSuccessStatusCode();
@@ -108,6 +111,39 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
         (await admin.PostAsJsonAsync(update, new { revision = 6, action = "complete", id = b })).EnsureSuccessStatusCode();
         (await admin.PostAsync($"/api/v1/organizations/units/{unit}/grants/{grant}/revoke", null)).EnsureSuccessStatusCode();
         (await editor.GetAsync(read)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Ending_child_membership_removes_inherited_project_access_but_keeps_sibling_access()
+    {
+        using var admin = await _auth.CreateRootAdminClientAsync();
+        var type = await OrganizationScenario.TypeAsync(admin);
+        var parent = await OrganizationScenario.UnitAsync(admin, type);
+        var child = await OrganizationScenario.UnitAsync(admin, type, parent);
+        var sibling = await OrganizationScenario.UnitAsync(admin, type, parent);
+        const string view = "Permissions.Projects.Workspace.View";
+        const string update = "Permissions.Projects.Workspace.Update";
+        var (userId, email) = await new OrganizationScenario(_factory).CreateUserAsync(admin, view, update);
+        using var editor = await _auth.CreateAuthenticatedClientAsync(email, TestConstants.DefaultPassword);
+        var validFromUtc = DateTimeOffset.UtcNow.AddMinutes(-1);
+        foreach (var permission in new[] { view, update })
+            await OrganizationScenario.PostIdAsync(admin, $"units/{parent}/grants",
+                new { id = parent, userId, permission, includeDescendants = true, validFromUtc });
+        var member = await OrganizationScenario.PostIdAsync(admin, $"units/{child}/memberships",
+            new { id = child, userId, validFromUtc });
+        await OrganizationScenario.PostIdAsync(admin, $"units/{sibling}/memberships",
+            new { id = sibling, userId, validFromUtc });
+        var read = $"{Prefix}/workspace?unit={child}";
+        (await editor.GetAsync(read)).EnsureSuccessStatusCode();
+        (await editor.GetAsync($"{Prefix}/workspace?unit={parent}")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await admin.PostAsync($"/api/v1/organizations/units/{child}/memberships/{member}/end", null)).EnsureSuccessStatusCode();
+        (await editor.GetAsync(read)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await editor.PostAsJsonAsync($"{Prefix}/update?unit={child}",
+            new { revision = 0, action = "complete", id = Guid.NewGuid() })).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await editor.GetAsync($"{Prefix}/workspace?unit={sibling}")).EnsureSuccessStatusCode();
+        var units = await editor.GetFromJsonAsync<JsonElement>($"{Prefix}/units");
+        units.EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).Single().ShouldBe(sibling);
+        (await admin.GetAsync(read)).EnsureSuccessStatusCode();
     }
 
     private async Task<HttpClient> CreateUserClientWithPermissionsAsync(string handlePrefix, params string[] permissions)

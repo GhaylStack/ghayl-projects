@@ -59,6 +59,8 @@ public sealed class ProjectsModule : IModule
 
 internal sealed class ProjectScopes : IOrganizationScopePermissions
 {
+    public bool RequiresActiveMembership => true;
+
     public IReadOnlyCollection<string> Permissions { get; } =
         [ProjectsPermissions.View, ProjectsPermissions.Manage, ProjectsPermissions.Update];
 }

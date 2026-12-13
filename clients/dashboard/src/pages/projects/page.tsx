@@ -28,14 +28,17 @@ function Portfolio({ subject, permissions }: Access) {
   const { t, i18n } = useTranslation("projects");
   const [unit, switchUnit] = useState("");
   const units = useQuery({ queryKey: ["project-units", ...subject], queryFn: readUnits, retry: false, gcTime: 0 });
+  const unavailable = !!unit && (units.isError || !units.data?.some(u => u.id === unit));
   return <main className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
     <h1 className="text-2xl font-semibold">{t("heading")}</h1>
     <label>{t("scope")}<select className={choice} value={unit} onChange={e => switchUnit(e.target.value)}>
       <option value="">{t("shared")}</option>
-      {units.data?.map(u => <option key={u.id} value={u.id}>{i18n.language.startsWith("ar") && u.arabicName || u.name}</option>)}
+      {unavailable && <option value={unit} disabled>{t("denied")}</option>}
+      {!units.isError && units.data?.map(u => <option key={u.id} value={u.id}>{i18n.language.startsWith("ar") && u.arabicName || u.name}</option>)}
     </select></label>
     {units.isError && <p role="alert">{t("loadFailed")} <Button onClick={() => void units.refetch()}>{t("retry")}</Button></p>}
-    <Workspace key={unit} unit={unit} permissions={permissions} subject={subject} />
+    {unavailable ? <p role="alert">{t("denied")}</p> :
+      <Workspace key={unit} unit={unit} permissions={permissions} subject={subject} />}
   </main>;
 }
 
@@ -44,10 +47,31 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
   const canManage = permissions.includes("Permissions.Projects.Workspace.Manage");
   const cache = useQueryClient();
   const queryKey = ["projects", ...subject, unit];
-  const query = useQuery({ queryKey, queryFn: () => readWorkspace(unit), retry: false, gcTime: 0 });
+  const refreshUnitsOnDenial = (error: unknown) => {
+    if (unit && error instanceof ApiRequestError && error.status === 403) {
+      void cache.invalidateQueries({ queryKey: ["project-units", ...subject] });
+    }
+  };
+  const query = useQuery({
+    queryKey, retry: false, gcTime: 0,
+    queryFn: async () => {
+      try {
+        return await readWorkspace(unit);
+      } catch (error) {
+        refreshUnitsOnDenial(error);
+        throw error;
+      }
+    },
+  });
   const save = useMutation({
     mutationFn: (change: { revision: number; edit: Edit; operation: string }) => saveWorkspace({ unit, ...change }),
     onSuccess: result => cache.setQueryData(queryKey, result),
+    onError: error => {
+      if (unit && error instanceof ApiRequestError && error.status === 403) {
+        refreshUnitsOnDenial(error);
+        void query.refetch();
+      }
+    },
   });
   const [selection, select] = useState("");
   const preference = JSON.stringify(queryKey);

@@ -20,7 +20,7 @@ Search by title, phase or owner. Save one status filter per user, tenant and por
 
 ## API and access
 
-All routes start at `/api/v1/projects`. Grant `Permissions.Projects.Workspace.View` to read. Use GET `/units` for active authorized units and GET `/workspace` for data and revision. Append `?unit=<uuid>` to portfolio requests for unit data. Omitting it always selects the shared tenant scope. For unit access grant the same permissions on the unit through Organizations.
+All routes start at `/api/v1/projects`. Grant `Permissions.Projects.Workspace.View` to read. Use GET `/units` for active authorized units and GET `/workspace` for data and revision. Append `?unit=<uuid>` to portfolio requests for unit data. Omitting it always selects the shared tenant scope. For a restricted portfolio, grant the same permissions through Organizations and maintain active membership in the destination unit. An inherited grant still requires membership in that unit. The explicit Organizations AccessAll permission retains its tenant-wide reach and still requires Projects permissions. Ending membership leaves grants intact, so revoke the grants too if access should stay withdrawn after rejoining. An open page clears restricted data on the next denied request or scope refresh. Previously downloaded files remain on the device.
 
 | Endpoint | Additional permission | Actions |
 | --- | --- | --- |
