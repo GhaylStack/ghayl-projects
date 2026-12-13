@@ -43,9 +43,12 @@ Migration `20261213112430_ScopedPortfolios` replaces the tenant key with (Tenant
 
 Follow `docs/OFFHOST-RECOVERY.md` in the source archive. Use separate protected PostgreSQL service definitions. Verify that `projects_recovery` resolves to an empty `ghaylprojects-db` on the isolated destination. Use an authorized backup account at source and the migration owner at destination. Execute each command on its respective host, transferring the verified dump through an approved encrypted channel.
 
+Before restoring, confirm that the bootstrap owner installed the matching pg_trgm, pgcrypto and uuid-ossp extensions. The list retains application comments and excludes only comments on these bootstrap-owned extensions. Stop on mismatched versions. Use a new list filename for each rehearsal.
+
 ```sh
 pg_dump --format=custom --no-owner --no-acl --file=projects.dump --dbname=service=projects_source
-pg_restore --exit-on-error --single-transaction --no-owner --no-acl --dbname=service=projects_recovery projects.dump
+python scripts/projects-restore-list.py projects.dump projects.list
+pg_restore --use-list=projects.list --exit-on-error --single-transaction --no-owner --no-acl --dbname=service=projects_recovery projects.dump
 ```
 
 Restore matching private objects and keys and reapply grants. Before any startup writes, compare table hashes, sequences, object hashes, audit history and permissions. Then repeat migration and grants, test permitted and denied reads, replay and completion. Verify a new write and private file survive restart and the source remains unchanged. Only a separate physical host qualifies for independent recovery.

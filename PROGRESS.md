@@ -62,3 +62,7 @@ Rebuilt both clients after the contrast correction. The focused 40-state Chromiu
 ## Projects · 2026-12-13 · 17b14d3
 
 تشمل المراجعة تقويمات الموارد وعبء كل يوم ونسخ المحاكاة وتجميع المحافظ المتداخلة. تنقل المحاكاة مهمة واحدة دون تعديل التواريخ المعتمدة. تخضع المجموعات لصلاحيات مساحة العمل. راجع [الحدود والاستعادة](docs/CLOSURE.md). نجحت ١٤ حالة قبول محلية. تبقى بوابات الاعتماد الخارجي مفتوحة. راجع سجل المنسق لبصمة الحزمة وتشغيل CI.
+
+## 13 December · restricted deployment and handbook
+
+The [14 criteria](docs/ACCEPTANCE.md) were rechecked with server 263e16f, dashboard 4194258 and database policy 5317633. A previous populated 7924d6b installation was upgraded and rolled back on disposable databases. Windows and Docker Desktop exercises used distinct PostgreSQL credentials. The new [handbook search verifier](scripts/verify-projects-handbook.mjs) checks packaged files and twelve offline searches. See [evidence](docs/TEST-EVIDENCE.md#separate-database-identities) and [eleven gates](RELEASE-CHECKLIST.md). Resume from the latest submitted head and matching coordinator digests. Independent recovery remains deferred. No merge, publication or production approval.
