@@ -76,8 +76,16 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
         await OrganizationScenario.PostIdAsync(admin, $"units/{unit}/memberships",
             new { id = unit, userId, validFromUtc = DateTimeOffset.UtcNow.AddMinutes(-1) });
         var command = new { revision = 0, action = "initiative", title = "الوصول", owner = "Team", operation = Guid.NewGuid() };
-        (await admin.PostAsJsonAsync(manage, command)).EnsureSuccessStatusCode();
-        (await admin.PostAsJsonAsync(manage, command)).EnsureSuccessStatusCode();
+        var retries = await Task.WhenAll(admin.PostAsJsonAsync(manage, command), admin.PostAsJsonAsync(manage, command));
+        foreach (var retry in retries)
+        {
+            retry.EnsureSuccessStatusCode();
+            var committed = await retry.Content.ReadFromJsonAsync<JsonElement>();
+            committed.GetProperty("revision").GetInt64().ShouldBe(1L);
+            committed.GetProperty("data").GetProperty("initiatives").GetArrayLength().ShouldBe(1);
+            retry.Dispose();
+        }
+        (await admin.PostAsJsonAsync(manage, command with { title = "Changed" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await editor.PostAsJsonAsync(manage, command)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await editor.PostAsJsonAsync(update, new { revision = 1, action = "complete", id = Guid.NewGuid() }))
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -109,6 +117,11 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
             .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await admin.PostAsJsonAsync(update, new { revision = 5, action = "complete", id = a })).EnsureSuccessStatusCode();
         (await admin.PostAsJsonAsync(update, new { revision = 6, action = "complete", id = b })).EnsureSuccessStatusCode();
+        using var replay = await admin.PostAsJsonAsync(manage, command);
+        replay.EnsureSuccessStatusCode();
+        var latest = await replay.Content.ReadFromJsonAsync<JsonElement>();
+        latest.GetProperty("revision").GetInt64().ShouldBe(7L);
+        latest.GetProperty("data").GetProperty("items")[1].GetProperty("done").GetBoolean().ShouldBeTrue();
         (await admin.PostAsync($"/api/v1/organizations/units/{unit}/grants/{grant}/revoke", null)).EnsureSuccessStatusCode();
         (await editor.GetAsync(read)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }

@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using NSubstitute;
+using System.Text.Json;
 using Xunit;
 
 namespace Projects.Tests;
@@ -57,7 +58,13 @@ public sealed class IsolationTests
         user.GetTenant().Returns("a");
         await using var concurrent = new ProjectsDbContext(tenant, options, settings, environment);
         var old = await concurrent.Workspaces.SingleAsync(ct);
-        await service.ApplyAsync(1, (_, _) => true, null, "write", "edit", ct: ct);
+        var operation = Guid.NewGuid();
+        await service.ApplyAsync(1, (_, _) => true, null, "write", "edit", operation, ct: ct);
+        var retry = new WorkspaceService(concurrent, tenant, user, units);
+        var replay = await retry.ApplyAsync(1, (_, _) => false, null, "write", "edit", operation, ct: ct);
+        var value = Assert.IsAssignableFrom<IValueHttpResult>(replay).Value;
+        Assert.Equal(2L, JsonSerializer.SerializeToElement(value, JsonSerializerOptions.Web).GetProperty("revision").GetInt64());
+        Assert.Equal(2, await concurrent.Changes.CountAsync(ct));
         old.Revision++;
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => concurrent.SaveChangesAsync(ct));
     }

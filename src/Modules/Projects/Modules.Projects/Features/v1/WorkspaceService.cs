@@ -64,14 +64,21 @@ internal sealed class WorkspaceService(
         var row = await LoadAsync(unit.GetValueOrDefault(), ct).ConfigureAwait(false);
         if (operation == Guid.Empty) return Results.UnprocessableEntity();
         var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request)));
-        if (operation.HasValue)
+        async Task<IResult?> ReplayAsync()
         {
+            if (!operation.HasValue) return null;
             var previous = await db.Changes.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == _tenantId &&
                 x.UnitId == unit.GetValueOrDefault() && x.Operation == operation.Value, ct).ConfigureAwait(false);
-            if (previous is not null)
-                return previous.Actor == actor && previous.Action == action && previous.Fingerprint == fingerprint && row is not null
-                    ? Results.Ok(new { row.Revision, data = Decode(row) }) : Results.Conflict();
+            if (previous is null) return null;
+            if (previous.Actor != actor || previous.Action != action || previous.Fingerprint != fingerprint)
+                return Results.Conflict();
+            // The winner may have committed after LoadAsync. Never echo a losing tracked edit.
+            var committed = await db.Workspaces.AsNoTracking().SingleOrDefaultAsync(x =>
+                x.TenantId == _tenantId && x.UnitId == unit.GetValueOrDefault(), ct).ConfigureAwait(false);
+            return committed is not null && committed.Revision >= previous.Revision
+                ? Results.Ok(new { committed.Revision, data = Decode(committed) }) : Results.Conflict();
         }
+        if (await ReplayAsync().ConfigureAwait(false) is { } replay) return replay;
         if (member.HasValue && (unit is null ||
             !await units.IsActiveMemberAsync(member.Value, unit.Value, ct).ConfigureAwait(false)))
             return Results.UnprocessableEntity();
@@ -112,12 +119,11 @@ internal sealed class WorkspaceService(
         }
         catch (DbUpdateConcurrencyException)
         {
-            return Results.Conflict();
+            return await ReplayAsync().ConfigureAwait(false) ?? Results.Conflict();
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            // Two sessions attempted the first insert for this tenant.
-            return Results.Conflict();
+            return await ReplayAsync().ConfigureAwait(false) ?? Results.Conflict();
         }
     }
 }
