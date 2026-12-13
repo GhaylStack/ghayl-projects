@@ -202,6 +202,21 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
         var db = services.GetRequiredService<ProjectsDbContext>();
         await using var blocker = await db.Database.BeginTransactionAsync();
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({tenantId}, 4104))");
+        await VerifyQueuedEditAsync(admin, lead, db, unit, grant, write, queued);
+        (await lead.GetAsync(read)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await lead.PostAsJsonAsync(write, initial)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var current = await admin.GetFromJsonAsync<JsonElement>(read);
+        current.GetProperty("revision").GetInt64().ShouldBe(1L);
+        current.GetProperty("data").GetProperty("initiatives").GetArrayLength().ShouldBe(1);
+        (await db.Database.SqlQuery<int>($"""
+            SELECT COUNT(*)::int AS "Value" FROM projects."Changes"
+            WHERE "TenantId" = {tenantId} AND "UnitId" = {unit}
+            """).SingleAsync()).ShouldBe(1);
+    }
+
+    private static async Task VerifyQueuedEditAsync(HttpClient admin, HttpClient lead, ProjectsDbContext db,
+        Guid unit, Guid grant, string write, object queued)
+    {
         var revoke = admin.PostAsync($"/api/v1/organizations/units/{unit}/grants/{grant}/revoke", null);
         Task<HttpResponseMessage>? pending = null;
         try
@@ -212,21 +227,12 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
         }
         finally
         {
-            await blocker.CommitAsync();
+            await db.Database.CommitTransactionAsync();
             using var revoked = await revoke;
             using var result = pending is null ? null : await pending;
             revoked.EnsureSuccessStatusCode();
             result?.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         }
-        (await lead.GetAsync(read)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await lead.PostAsJsonAsync(write, initial)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        var current = await admin.GetFromJsonAsync<JsonElement>(read);
-        current.GetProperty("revision").GetInt64().ShouldBe(1L);
-        current.GetProperty("data").GetProperty("initiatives").GetArrayLength().ShouldBe(1);
-        (await db.Database.SqlQuery<int>($"""
-            SELECT COUNT(*)::int AS "Value" FROM projects."Changes"
-            WHERE "TenantId" = {tenantId} AND "UnitId" = {unit}
-            """).SingleAsync()).ShouldBe(1);
     }
 
     private static async Task WaitForWritersAsync(ProjectsDbContext db, int expected)
