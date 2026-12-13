@@ -5,3 +5,7 @@ Each task accepts one prerequisite anywhere in its portfolio. Completion is fina
 لكل مهمة متطلب سابق واحد في المحفظة نفسها وإتمامها نهائي. لا يمنح اسم المسؤول أو معرّف العضو صلاحيات. تتسع كل محفظة لمئة مبادرة و300 مشروع و1500 مهمة و1000 تحديث و1000 قياس.
 
 [Current limits](docs/en/known-limitations.md) · [القيود المعروفة](docs/ar/known-limitations.md) · [Verification](docs/TEST-EVIDENCE.md)
+
+Calendars, daily workload, versioned simulations and nested portfolio totals are included in this review. A scenario moves one task without changing live dates. Groups share the workspace access boundary. See [limits and recovery](docs/CLOSURE.md).
+
+تشمل المراجعة تقويمات الموارد وعبء كل يوم ونسخ المحاكاة وتجميع المحافظ المتداخلة. تنقل المحاكاة مهمة واحدة دون تعديل التواريخ المعتمدة. تخضع المجموعات لصلاحيات مساحة العمل. راجع [الحدود والاستعادة](docs/CLOSURE.md).

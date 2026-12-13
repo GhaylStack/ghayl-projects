@@ -38,3 +38,7 @@ Use a self-hosted test workspace set to Asia/Muscat. Freeze its local date at 13
 Rechecked the official OpenProject Gantt guide, Asana portfolio feature page and Atlassian Plans article linked above. The first supports a schedule with relations, the second shows portfolio updates and timeline views, and the third explicitly considers dependencies outside a plan and capacity. For this review build, use chronological keyboard links and a task list, independent risk reports and a workspace-bounded dependency graph. Resource simulation remains deferred. The Asana Help Center link rendered only a loading shell and supplied no evidence for this review.
 
 راجعت صفحات OpenProject وAsana وJira الرسمية أعلاه. اعتمدنا روابط زمنية قابلة للتنقل بلوحة المفاتيح وتقارير حالة مستقلة وتبعيات ضمن المحفظة. تبقى محاكاة السعة مؤجلة. لم نستخدم صفحة مركز مساعدة Asana التي لم تعرض محتواها.
+
+## Owner scope update · 2026-12-13
+
+Calendars, daily workload, versioned simulations and nested portfolio totals are included in this review. A scenario moves one task without changing live dates. Groups share the workspace access boundary. See [limits and recovery](../CLOSURE.md).

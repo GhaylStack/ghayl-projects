@@ -58,3 +58,7 @@ Unit writes now coordinate with organization grant and membership edits. Scoped 
 ## Primary button accessibility · 1e96d29
 
 Rebuilt both clients after the contrast correction. The focused 40-state Chromium check passed. [Evidence](docs/TEST-EVIDENCE.md)
+
+## Projects · 2026-12-13 · 17b14d3
+
+تشمل المراجعة تقويمات الموارد وعبء كل يوم ونسخ المحاكاة وتجميع المحافظ المتداخلة. تنقل المحاكاة مهمة واحدة دون تعديل التواريخ المعتمدة. تخضع المجموعات لصلاحيات مساحة العمل. راجع [الحدود والاستعادة](docs/CLOSURE.md). نجحت ١٤ حالة قبول محلية. تبقى بوابات الاعتماد الخارجي مفتوحة. راجع سجل المنسق لبصمة الحزمة وتشغيل CI.

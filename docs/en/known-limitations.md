@@ -13,3 +13,5 @@ Each portfolio shares one revision and a 4,000,000-character serialized limit. T
 The browser tests use simulated HTTP responses. Verify real persistence, access denial, backups and recovery in your environment before handling operational records.
 
 [Testing](testing.md) · [Roadmap](roadmap.md)
+
+Calendars, daily workload, versioned simulations and nested portfolio totals are included in this review. A scenario moves one task without changing live dates. Groups share the workspace access boundary. See [limits and recovery](../CLOSURE.md).

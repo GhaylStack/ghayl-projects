@@ -37,3 +37,10 @@
 - [ ] Verify independent-host recovery and the exact reviewed commit in CI.
 
 - [x] Both client builds and lint exited 0 at 1e96d29. All 40 primary button color and focus states passed. [Details](docs/TEST-EVIDENCE.md)
+
+## Expanded Projects review · 17b14d3
+
+- [x] [14 local criteria](docs/ACCEPTANCE.md) including the owner-selected forecasting scope.
+- [x] [Release build, focused tests, connected journeys, prior-version upgrade, rollback and local load](docs/CLOSURE.md).
+- [ ] Verify the final private package against its external manifest. Record the result in MASTER-PROGRESS.md.
+- [ ] Clean Windows and clean Linux cold starts, independent paired restore, human accessibility, distribution review and required CI. Track each separately in the coordinator record.
