@@ -1,0 +1,38 @@
+using GhaylProjects.Modules.Tickets.Sla;
+using GhaylProjects.Framework.Core.Exceptions;
+using GhaylProjects.Modules.Tickets.Contracts.Dtos;
+using GhaylProjects.Modules.Tickets.Localization;
+using GhaylProjects.Modules.Tickets.Contracts.v1.Tickets;
+using GhaylProjects.Modules.Tickets.Data;
+using GhaylProjects.Modules.Tickets.Domain;
+using Mediator;
+using Microsoft.EntityFrameworkCore;
+
+namespace GhaylProjects.Modules.Tickets.Features.v1.Tickets.GetTicketById;
+
+public sealed class GetTicketByIdQueryHandler(TicketsDbContext dbContext, TicketServiceLevels sla)
+    : IQueryHandler<GetTicketByIdQuery, TicketDto>
+{
+    public async ValueTask<TicketDto> Handle(GetTicketByIdQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        var visible = await sla.VisibleAsync(cancellationToken).ConfigureAwait(false);
+        var ticket = await visible
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == query.TicketId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (ticket is null)
+        {
+            throw new NotFoundException($"Ticket {query.TicketId} not found.")
+                .Localized<TicketsResources>("Tickets.TicketNotFound", query.TicketId);
+        }
+
+        int commentCount = await dbContext.TicketComments
+            .CountAsync(c => c.TicketId == ticket.Id, cancellationToken)
+            .ConfigureAwait(false);
+
+        return ticket.ToDto(commentCount, sla.Now);
+    }
+}
