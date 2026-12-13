@@ -46,3 +46,22 @@ http · no completed run recorded.
 ## Remaining checks
 
 Re-run on the integrated head. Complete architecture, both web builds, live bilingual browser journeys, backup and restore, load tests and release verification. See [release scope](FEATURE-MATRIX.md).
+
+## Handbook and launcher preflight
+
+[Implementation d6dca2713aa1](https://github.com/GhaylStack/ghayl-projects/commit/d6dca2713aa1c00f38667f3211f268f80ce99970) with the docs/.gitattributes LF rule from this review. Windows, Node 26.14.0, npm 11.21.3. The archive SHA-256 matched the Node distribution manifest.
+
+CheckOnly detected the SDK, Node and Docker Linux engine. It warned about PATH length. It starts no services.
+
+Generated 22 HTML pages. Checked 574 local references, Arabic RTL and English LTR markup, and coverage of both search indexes. No changed or untracked site files after regeneration. External links and browser interactions need separate checks.
+
+Use a fresh checkout containing both branches so the line-ending rule applies.
+
+```powershell
+.\run-local.cmd -CheckOnly
+npm ci --ignore-scripts --no-audit --no-fund
+node scripts/build-docs.mjs
+python -X utf8 scripts/check-handbook.py
+git diff --exit-code -- site
+git ls-files --others --exclude-standard -- site
+```
