@@ -36,3 +36,12 @@ Run Projects.Tests and ProjectsWorkspaceHttpTests. Confirm two identical operati
 ## Windows checkpoint · a59fc3b
 
 Release build, 4/4 unit, 64/64 architecture, 3/3 product HTTP and 106/106 additional HTTP tests passed. Chromium mocked suite, 3 passed. Connected login passed in both languages. See [test evidence](docs/TEST-EVIDENCE.md). Resume with clean Windows startup, data-preserving recovery, paired off-host recovery and remaining scope scenarios. Keep the draft open.
+
+
+## Acceptance checkpoint · 58e04aa · 2026-12-13
+
+The [ten product criteria](docs/ACCEPTANCE.md) have local evidence. Release build, 4/4 Projects, 64/64 Architecture, 16/16 combined HTTP, dashboard build, 3/3 mocked Chromium and both live product journeys passed. Active task links require a finished predecessor. Clients must supply operation IDs. Export aborts on a changed view or replaced snapshot. Restricted unit access refreshes while selected.
+
+The [rehearsal](docs/TEST-EVIDENCE.md#capacity-and-database-recovery) restored 1,510 tasks across two portfolios. The 1,500-task shared portfolio rejected overflow, then accepted a task completion after restore. Separate deployment gates remain open. The coordinator owns CI, the shared tenant theme follow-up, packaging and release decisions. Rebuild the integrated head and repeat the tests in [evidence](docs/TEST-EVIDENCE.md#automated-checks) with fresh disposable data. No release or publication was performed.
+
+اكتمل القبول المحلي لبنود نطاق المنتج العشرة على النسخة الموضّحة. تبقى بوابات التشغيل النظيف والاستعادة المستقلة والإتاحة والتحقق الآلي مفتوحة قبل الإصدار.

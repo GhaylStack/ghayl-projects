@@ -12,14 +12,22 @@
 - [ ] Full Aspire cold start on Linux. Resolve verified APKINDEX TLS in Docker first. تشغيل الحزمة كاملة على لينكس بعد إصلاح اتصال Docker.
 - [ ] Clean Windows preflight and Docker runtime. اختبار التشغيل الأولي والكامل على ويندوز.
 - [ ] CI for approved candidate SHA, container security scans and license review for distribution. التحقق الآلي وفحص الصور ومراجعة التراخيص.
-- [ ] Validate membership changes with distinct live browser accounts, both themes per locale, assistive technology and other target browsers. التحقق من تعدد المستخدمين والعضويات والإتاحة وبقية المتصفحات.
+- [x] Distinct live browser accounts, membership and grant changes, both themes in each locale. التحقق من الحسابات وتبدّل الصلاحيات والسمات.
+- [ ] Complete assistive technology and additional browser checks. فحص تقنيات الإتاحة والمتصفحات الأخرى.
 - [ ] Production-shaped load and recovery exercise including object storage, restricted API identity and post-backup writes. اختبار الحمل واستعادة الملفات والبيانات بصلاحيات تشغيل محدودة.
 - [ ] Coordinator approval, release and deployment gates. موافقة المنسق وبوابات الإصدار والنشر.
 
-- [ ] Run Projects.Tests and ProjectsWorkspaceHttpTests. Confirm two identical operations return the same committed initiative, changed input returns 409 and a later replay returns the current revision. تقرأ إعادة المحاولة المتزامنة النسخة المحفوظة من المحفظة. يلزم تأكيد التزامن ومنع تكرار السجلات على قاعدة حية.
+- [x] Matching concurrent retries returned the same initiative, changed input conflicted, and a later retry returned the current revision. تأكد منع التكرار وعرض المراجعة الحالية.
 
 
 ## Windows review · a59fc3b
 
 - [x] Release build, both clients, scoped tests, authenticated bilingual smoke and isolated database inventory restore. [Evidence](docs/TEST-EVIDENCE.md)
 - [ ] Confirm clean-host startup, full P0/P1 journeys, production recovery, off-host recovery, accessibility, performance and CI at the final candidate.
+
+
+## Scoped acceptance · 58e04aa
+
+- [x] [Ten product criteria](docs/ACCEPTANCE.md), 4 unit, 64 architecture and 16 HTTP tests, three intercepted browser cases and two live product journeys.
+- [x] [Same-instance recovery](docs/TEST-EVIDENCE.md#capacity-and-database-recovery) at the 1,500-task cap with denial, audit digests, rejection of overflow and next write.
+- [ ] Recheck the final integrated candidate including rapid-navigation theme requests. Independent operations, accessibility, CI and deployment gates above remain open.
