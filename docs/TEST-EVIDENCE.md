@@ -69,3 +69,13 @@ At `31ac8bc`, loaded a synthetic 1,500-task JSONB fixture into the empty Globex 
 Corrected the non-generic tenant accessor fixture, CA1307, CA1068, snapshot and migration analyzer errors, MSG0007 and the direct HttpContext dependency flagged by architecture tests. Serialized overlapping builds after MSB3026. Fixed shell mocks that intercepted Vite modules and omitted profile data. Canceled dashboard requests had disposed the tenant lookup scope early. The session fix and regression test passed, with no recurrence of disposed-context or connection protocol errors on the second live run.
 
 A fresh single-branch clone at `bd9183c` ran `LocalResources__Lifetime=Session LocalResources__Prefix=projects-check bash run-local.sh`. Both npm installers finished. Aspire reported partial developer certificate trust and FailedToStart for PostgreSQL, Valkey and RustFS during Docker builds. Alpine 3.24 index downloads returned TLS errors. Reproduced independently with `docker build --target valkey-alpine deploy/docker/maintenance` (exit 99), including a temporary host CA mount. No TLS or package checks disabled. Windows was unavailable. No successful hosted run is claimed. The coordinator reported runner billing limits for [Prepare](https://github.com/GhaylStack/ghayl-projects/actions/runs/49101490383) and [CI](https://github.com/GhaylStack/ghayl-projects/actions/runs/49101490363) on the base. Current CI only targets PRs to main and pushes to main or build/initial-foundation. See [resume](../PROGRESS.md).
+
+## Release follow-up · 2026-12-13
+
+Application revision [152da0e](https://github.com/GhaylStack/ghayl-projects/commit/152da0ebeb98c75fcdd7a9a6dff2f2b630b79685) on Windows. Both Python checks now read metadata and documentation explicitly as UTF-8. Ran python scripts/validate-repository.py and python .github/scripts/check-product.py without an encoding override. Both passed. git diff --check passed.
+
+The SQLite and HTTP regression cases were added but were not run as part of these source checks.
+
+Run Projects.Tests and ProjectsWorkspaceHttpTests. Confirm two identical operations return the same committed initiative, changed input returns 409 and a later replay returns the current revision.
+
+تقرأ إعادة المحاولة المتزامنة النسخة المحفوظة من المحفظة. يلزم تأكيد التزامن ومنع تكرار السجلات على قاعدة حية.

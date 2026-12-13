@@ -21,3 +21,13 @@ The owner selection `gpt-6.3-astra` / `medium` is recorded in product.json. The 
 ## نقطة الاستئناف
 
 المسودة رقم 2 للمراجعة فقط. اجتاز الإصدار التجريبي محليًا 577 اختبار ‎.NET وثلاث حالات متصفح بمحاكاة الشبكة ومسارًا حيًا مستقلًا. راجع [الأدلة](docs/TEST-EVIDENCE.md) و[قائمة الإصدار](RELEASE-CHECKLIST.md). ابدأ بالأمر `python3 .github/scripts/check-product.py` ثم أعد بناء Valkey على جهاز Docker يثق باتصال مستودعات Alpine. أعد تجربة التشغيل الكامل على لينكس وويندوز وتحقق من نتائج CI للمراجعة نفسها قبل تسليم بوابات الإصدار للمنسق. لا يوجد دمج أو نشر. الإعداد المطلوب مثبت في ملف المنتج، وتعذر التحقق من نموذج الجلسة ومستوى الاستدلال الفعليين.
+
+## Follow-up · 2026-12-13
+
+152da0ebeb98c75fcdd7a9a6dff2f2b630b79685
+
+Matching concurrent retries now reload the committed portfolio after resolving the operation ID. Reuse with a different actor or command still conflicts. The pending SQLite and PostgreSQL regressions exercise a stale tracked revision, identical parallel creation, changed input and a later replay.
+
+Run Projects.Tests and ProjectsWorkspaceHttpTests. Confirm two identical operations return the same committed initiative, changed input returns 409 and a later replay returns the current revision.
+
+تقرأ إعادة المحاولة المتزامنة النسخة المحفوظة من المحفظة. يلزم تأكيد التزامن ومنع تكرار السجلات على قاعدة حية.

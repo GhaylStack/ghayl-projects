@@ -15,3 +15,5 @@
 - [ ] Validate membership changes with distinct live browser accounts, both themes per locale, assistive technology and other target browsers. التحقق من تعدد المستخدمين والعضويات والإتاحة وبقية المتصفحات.
 - [ ] Production-shaped load and recovery exercise including object storage, restricted API identity and post-backup writes. اختبار الحمل واستعادة الملفات والبيانات بصلاحيات تشغيل محدودة.
 - [ ] Coordinator approval, release and deployment gates. موافقة المنسق وبوابات الإصدار والنشر.
+
+- [ ] Run Projects.Tests and ProjectsWorkspaceHttpTests. Confirm two identical operations return the same committed initiative, changed input returns 409 and a later replay returns the current revision. تقرأ إعادة المحاولة المتزامنة النسخة المحفوظة من المحفظة. يلزم تأكيد التزامن ومنع تكرار السجلات على قاعدة حية.
