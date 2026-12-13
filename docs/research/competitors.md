@@ -32,3 +32,9 @@ Use a self-hosted test workspace set to Asia/Muscat. Freeze its local date at 13
 2. Reject A depending on B, A depending on itself and completing B while A is open. Verify rejected writes leave counts and relations unchanged. Complete A. B becomes available, overdue falls to zero and both summaries show 1/2. Complete B and verify 2/2. A project with no work displays “No work items” instead of a percentage. Aggregate item counts across projects before calculating a percentage.
 3. Publish an at-risk update citing a pending permit, then a second update. Verify both remain attributable and ordered after restart. Completing tasks never overwrites the lead's assessment. A project with no update shows “Unreported”.
 4. Switch to Arabic and back. Confirm the same records, legible dates, focus order and functioning filters. Verify a viewer cannot write via a direct request and a second workspace cannot read item IDs, names or totals. Repeat the review without outbound network access to confirm local operation.
+
+## Implementation review · 13 December 2026
+
+Rechecked the official OpenProject Gantt guide, Asana portfolio feature page and Atlassian Plans article linked above. The first supports a schedule with relations, the second shows portfolio updates and timeline views, and the third explicitly considers dependencies outside a plan and capacity. For this review build, use chronological keyboard links and a task list, independent risk reports and a workspace-bounded dependency graph. Resource simulation remains deferred. The Asana Help Center link rendered only a loading shell and supplied no evidence for this review.
+
+راجعت صفحات OpenProject وAsana وJira الرسمية أعلاه. اعتمدنا روابط زمنية قابلة للتنقل بلوحة المفاتيح وتقارير حالة مستقلة وتبعيات ضمن المحفظة. تبقى محاكاة السعة مؤجلة. لم نستخدم صفحة مركز مساعدة Asana التي لم تعرض محتواها.

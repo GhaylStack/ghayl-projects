@@ -10,7 +10,7 @@ Follow the [user guide](product.md) with synthetic data. Read the [current limit
 
 ## Who can use it
 
-The workspace is shared across the tenant. Grant these permissions only to people who may see all its records.
+The default portfolio is visible to every Projects viewer in the tenant. Select an authorized unit before entering restricted work. Unit portfolios use separate grants and revisions.
 
 `Permissions.Projects.Workspace.View` · `Permissions.Projects.Workspace.Manage` · `Permissions.Projects.Workspace.Update`
 

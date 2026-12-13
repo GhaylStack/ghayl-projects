@@ -14,10 +14,10 @@ Use the second write endpoint for operational updates. `POST /api/v1/projects/up
 
 `Permissions.Projects.Workspace.View` · `Permissions.Projects.Workspace.Manage` · `Permissions.Projects.Workspace.Update`
 
-The workspace is shared across the tenant. Grant these permissions only to people who may see all its records.
+The default portfolio is visible to every Projects viewer in the tenant. Select an authorized unit before entering restricted work. Unit portfolios use separate grants and revisions.
 
-One JSONB row per tenant holds a bounded workspace. The revision protects the entire row. Reload on HTTP 409 before reapplying an edit, even if the other writer changed a different record.
+Each tenant and unit pair has one JSONB row. A zero UUID identifies the shared portfolio internally. The revision protects the entire row. Reload on HTTP 409 before reapplying an edit, even if the other writer changed a different record.
 
 The API and DbMigrator share module registration. Apply migrations through DbMigrator. Use Contracts for cross-module references.
 
-[GitHub](https://github.com/GhaylStack/ghayl-projects/tree/main/src/Modules/Projects) · [Development](development.md)
+[GitHub](https://github.com/GhaylStack/ghayl-projects/tree/codex/projects-release/src/Modules/Projects) · [Development](development.md)

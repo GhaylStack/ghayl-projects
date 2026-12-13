@@ -14,7 +14,7 @@ Use the prepared checkout with the generated solution and migration. Install .NE
 - Bash · `bash run-local.sh`
 - Dashboard default · `http://localhost:5174/projects` · Check the assigned port in Aspire.
 
-The workspace is shared across the tenant. Grant these permissions only to people who may see all its records.
+The default portfolio is visible to every Projects viewer in the tenant. Select an authorized unit before entering restricted work. Unit portfolios use separate grants and revisions.
 
 `Permissions.Projects.Workspace.View` · `Permissions.Projects.Workspace.Manage` · `Permissions.Projects.Workspace.Update`
 
@@ -22,7 +22,7 @@ The workspace is shared across the tenant. Grant these permissions only to peopl
 
 Make plan approval depend on a survey. Reject the reverse link, complete the survey and check that approval becomes available.
 
-Each task accepts one prerequisite within its project. Completion is final. Owner labels grant no access. Each tenant supports 100 initiatives, 300 projects, 1,500 tasks and 1,000 notes.
+Each task accepts one prerequisite anywhere in its portfolio. Completion is final. Owner labels and member references grant no access. Each portfolio supports 100 initiatives, 300 projects, 1,500 tasks, 1,000 notes and 1,000 measurements.
 
 ## Handbook
 

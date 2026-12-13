@@ -6,9 +6,9 @@ Only the current workflow is in scope for this development build. Later steps ar
 
 Make plan approval depend on a survey. Reject the reverse link, complete the survey and check that approval becomes available.
 
-## P1 · Next experiment
+## P1 · Planning checks
 
-Add milestone dates and an accessible timeline tested against dependency links.
+Move a milestone by three days. Verify its baseline and variance on the timeline and task card. Follow a cross-project prerequisite by keyboard and export a filtered report.
 
 ## P2 · Further evaluation
 

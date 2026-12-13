@@ -7,7 +7,7 @@
 .NET SDK 11.0.101 · Node.js 26.14.0 · Docker (Linux) · Git
 
 ```sh
-git clone https://github.com/GhaylStack/ghayl-projects.git
+git clone --branch codex/projects-release https://github.com/GhaylStack/ghayl-projects.git
 cd ghayl-projects
 dotnet --version
 node --version
@@ -32,7 +32,7 @@ docker info
 
 ## التحقق من الوصول
 
-تشترك المؤسسة المستأجرة في مساحة عمل واحدة. امنح الصلاحيات لمن يحق له الاطلاع على كامل سجلاتها فقط.
+تظهر المحفظة الافتراضية لجميع من يملك صلاحية عرض المشاريع في المستأجر. اختر وحدة مصرحًا بها قبل إدخال عمل مقيّد. لكل وحدة صلاحيات ورقم مراجعة مستقلان.
 
 `Permissions.Projects.Workspace.View` · `Permissions.Projects.Workspace.Manage` · `Permissions.Projects.Workspace.Update`
 

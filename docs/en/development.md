@@ -19,7 +19,7 @@ npm run lint --prefix clients/dashboard
 ## Make a change
 
 1. Start with a failing example in `src/Tests/Projects.Tests`.
-2. Keep tenant access and validation in the server module `Modules.Projects`. One JSONB row per tenant holds a bounded workspace. The revision protects the entire row. Reload on HTTP 409 before reapplying an edit, even if the other writer changed a different record.
+2. Keep tenant access and validation in the server module `Modules.Projects`. Each tenant and unit pair has one JSONB row. A zero UUID identifies the shared portfolio internally. The revision protects the entire row. Reload on HTTP 409 before reapplying an edit, even if the other writer changed a different record.
 3. Update the page, en-US and ar-OM strings together. Check keyboard navigation at phone width. `clients/dashboard/src/pages/projects/page.tsx`
 4. Make plan approval depend on a survey. Reject the reverse link, complete the survey and check that approval becomes available.
 

@@ -7,7 +7,7 @@ Run the local stack and open the organization dashboard with a test tenant.
 .NET SDK 11.0.101 · Node.js 26.14.0 · Docker (Linux) · Git
 
 ```sh
-git clone https://github.com/GhaylStack/ghayl-projects.git
+git clone --branch codex/projects-release https://github.com/GhaylStack/ghayl-projects.git
 cd ghayl-projects
 dotnet --version
 node --version
@@ -32,7 +32,7 @@ Open the Aspire dashboard URL printed in the terminal. Wait for DbMigrator to co
 
 ## Check access
 
-The workspace is shared across the tenant. Grant these permissions only to people who may see all its records.
+The default portfolio is visible to every Projects viewer in the tenant. Select an authorized unit before entering restricted work. Unit portfolios use separate grants and revisions.
 
 `Permissions.Projects.Workspace.View` · `Permissions.Projects.Workspace.Manage` · `Permissions.Projects.Workspace.Update`
 

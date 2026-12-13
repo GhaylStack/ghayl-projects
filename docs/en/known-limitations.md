@@ -1,12 +1,12 @@
 # Known limitations
 
-Each task accepts one prerequisite within its project. Completion is final. Owner labels grant no access. Each tenant supports 100 initiatives, 300 projects, 1,500 tasks and 1,000 notes.
+Each task accepts one prerequisite anywhere in its portfolio. Completion is final. Owner labels and member references grant no access. Each portfolio supports 100 initiatives, 300 projects, 1,500 tasks, 1,000 notes and 1,000 measurements.
 
 ## Access boundary
 
-The workspace is shared across the tenant. Grant these permissions only to people who may see all its records.
+The default portfolio is visible to every Projects viewer in the tenant. Select an authorized unit before entering restricted work. Unit portfolios use separate grants and revisions.
 
-Each tenant shares one revision and a 4,000,000-character serialized limit. Two unrelated edits may conflict.
+Each portfolio shares one revision and a 4,000,000-character serialized limit. Two unrelated edits may conflict.
 
 ## Deployment decision
 

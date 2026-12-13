@@ -46,3 +46,46 @@ for (const locale of ["ar-OM", "en-US"]) {
     await expect(page.locator("input[name=title]")).toHaveCount(0);
   });
 }
+
+test("Unit report weights items, follows a cross-project blocker and clears revoked access", async ({ page }) => {
+  await seedAuthedSession(page, TEST_USER);
+  await installShellMocks(page);
+  await page.addInitScript(() => localStorage.setItem("GhaylProjects.dashboard.lng", "en-US"));
+  const data = {
+    initiatives: [{ id: "i", title: "Access", owner: "Lead" }],
+    projects: ["Survey", "Build", "Empty"].map(id => ({ id, initiativeId: "i", title: id, owner: "Lead" })),
+    items: Array.from({ length: 10 }, (_, index) => ({
+      id: String(index), projectId: index ? "Build" : "Survey", title: "Work " + index,
+      owner: "Crew", due: "2026-12-13", prerequisite: null, done: index === 0,
+    })),
+    notes: [],
+  };
+  let revoked = false;
+  await page.route("**/api/v1/identity/permissions", route => route.fulfill({ json: ["Permissions.Projects.Workspace.View"] }));
+  await page.route("**/api/v1/projects/units", route => route.fulfill({ json: [{ id: "a", name: "Facilities" }] }));
+  await page.route("**/api/v1/projects/workspace*", route => {
+    if (!route.request().url().includes("?unit=a")) {
+      return route.fulfill({ json: { revision: 0, data: { initiatives: [], projects: [], items: [], notes: [] } } });
+    }
+    if (revoked) return route.fulfill({ status: 403, json: { title: "Denied" } });
+    return route.fulfill({ json: { revision: 1, data: { ...data, items: data.items.map((item, i) =>
+      i === 0 ? { ...item, done: false, prerequisite: "1" } : { ...item, done: i === 2 }) } } });
+  });
+  await page.goto("/projects");
+  await page.getByLabel("Portfolio access").selectOption("a");
+  await expect(page.getByText("1/10 (10%)")).toBeVisible();
+  await page.getByText("Initiative report", { exact: true }).click();
+  await expect(page.getByText("No work items")).toBeVisible();
+  const jump = page.locator("article").getByRole("button", { name: /Work 1/ });
+  await jump.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#task-1")).toBeFocused();
+  await expect(page.locator("article")).toHaveCount(9);
+  revoked = true;
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await page.getByText("Export filtered report").click();
+  await expect(page.getByText(/Could not open the workspace/)).toBeVisible();
+  await expect(page.locator("article")).toHaveCount(0);
+  expect(downloads).toBe(0);
+});

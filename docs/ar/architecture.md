@@ -14,10 +14,10 @@
 
 `Permissions.Projects.Workspace.View` · `Permissions.Projects.Workspace.Manage` · `Permissions.Projects.Workspace.Update`
 
-تشترك المؤسسة المستأجرة في مساحة عمل واحدة. امنح الصلاحيات لمن يحق له الاطلاع على كامل سجلاتها فقط.
+تظهر المحفظة الافتراضية لجميع من يملك صلاحية عرض المشاريع في المستأجر. اختر وحدة مصرحًا بها قبل إدخال عمل مقيّد. لكل وحدة صلاحيات ورقم مراجعة مستقلان.
 
-يحفظ صف JSONB واحد بيانات كل مستأجر بسعة محدودة. يحمي رقم المراجعة الصف كله. عند الخطأ 409 أعد التحميل قبل التعديل حتى لو غيّر المستخدم الآخر سجلًا مختلفًا.
+يحفظ صف JSONB بيانات كل محفظة بمفتاح المستأجر والوحدة. يرمز المعرّف الصفري داخليًا للمحفظة المشتركة. يحمي رقم المراجعة الصف كله. عند الخطأ 409 أعد التحميل قبل التعديل حتى لو غيّر المستخدم الآخر سجلًا مختلفًا.
 
 يشترك الخادم وDbMigrator في تسجيل الوحدات. نفّذ الترحيلات عبر DbMigrator واستخدم مشاريع العقود للمراجع بين الوحدات.
 
-[GitHub](https://github.com/GhaylStack/ghayl-projects/tree/main/src/Modules/Projects) · [التطوير](development.md)
+[GitHub](https://github.com/GhaylStack/ghayl-projects/tree/codex/projects-release/src/Modules/Projects) · [التطوير](development.md)
