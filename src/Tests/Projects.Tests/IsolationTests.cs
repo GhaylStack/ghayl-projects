@@ -20,6 +20,45 @@ namespace Projects.Tests;
 public sealed class IsolationTests
 {
     [Fact]
+    public async Task Forecast_limit_counts_distinct_resource_days_and_rejects_overflow_before_audit_or_persistence()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(ct);
+        var tenant = new StaticMultiTenantContextAccessor<AppTenantInfo>(new AppTenantInfo("a", "a"));
+        var options = new DbContextOptionsBuilder<ProjectsDbContext>().UseSqlite(connection).Options;
+        await using var db = new ProjectsDbContext(tenant, options, Options.Create(new DatabaseOptions()), Substitute.For<IHostEnvironment>());
+        await db.Database.EnsureCreatedAsync(ct);
+        var user = Substitute.For<ICurrentUser>();
+        user.IsAuthenticated().Returns(true);
+        user.GetUserId().Returns(Guid.NewGuid());
+        user.GetTenant().Returns("a");
+        var service = new WorkspaceService(db, tenant, user, Substitute.For<IOrganizationParticipants>(), Substitute.For<IUserProfileService>());
+        var plan = new Workspace();
+        Assert.True(plan.Manage(new(0, "initiative", "Access", "Team"), "lead"));
+        Assert.True(plan.Manage(new(0, "project", "Clinic", "Team", plan.Initiatives[0].Id), "lead"));
+        Assert.True(plan.Manage(new(0, "calendar", "Staff", "Team", Weekdays: [0, 1, 2, 3, 4, 5, 6], HoursPerDay: 8), "lead"));
+        var start = new DateOnly(2026, 1, 1);
+        var add = new UpdateWorkspace(0, "item", plan.Projects[0].Id, "Work", "Team", start,
+            ResourceId: plan.Calendars[0].Id, EstimateHours: 250);
+        for (int i = 0; i < 100; i++)
+            Assert.True(plan.Update(add with { Start = start.AddDays(i * 250), Due = start.AddDays(i * 250 + 249) }, "editor"));
+        Assert.Equal(25_000, plan.BuildLoads()!.Length);
+        db.Workspaces.Add(new WorkspaceRow { TenantId = "a", UnitId = Guid.Empty, Payload = JsonSerializer.Serialize(plan) });
+        await db.SaveChangesAsync(ct);
+        Task<IResult> Write(UpdateWorkspace command) => service.ApplyAsync(command.Revision,
+            (state, actor) => state.Update(command, actor), null, "write", "item", Guid.NewGuid(), request: command, ct: ct);
+        var overlap = await Write(add);
+        Assert.Equal(200, Assert.IsAssignableFrom<IStatusCodeHttpResult>(overlap).StatusCode);
+        var overflow = await Write(add with { Revision = 1, Due = start.AddDays(25_000) });
+        Assert.Equal(422, Assert.IsAssignableFrom<IStatusCodeHttpResult>(overflow).StatusCode);
+        var saved = await db.Workspaces.AsNoTracking().SingleAsync(ct);
+        Assert.Equal(1L, saved.Revision);
+        Assert.Equal(101, JsonSerializer.Deserialize<Workspace>(saved.Payload)!.Items.Count);
+        Assert.Equal(1, await db.Changes.CountAsync(ct));
+    }
+
+    [Fact]
     public async Task Tenant_filters_and_revision_checks_prevent_lost_updates()
     {
         var ct = TestContext.Current.CancellationToken;

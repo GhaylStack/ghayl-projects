@@ -28,16 +28,16 @@ public sealed class PlanningTests
         var plan = Plan();
         var task = TaskRequest(plan);
         Assert.True(plan.Update(task, "editor"));
-        var load = plan.Loads();
+        var load = plan.BuildLoads()!;
         Assert.Equal([Sunday, Sunday.AddDays(2), Sunday.AddDays(3), Sunday.AddDays(4)], load.Select(x => x.Date));
         Assert.All(load, d => Assert.Equal(2.5m, d.Hours));
         Assert.True(plan.Update(task with { EstimateHours = 6.01m }, "editor"));
-        var combined = plan.Loads();
+        var combined = plan.BuildLoads()!;
         Assert.Equal(16.01m, combined.Sum(d => d.Hours));
         Assert.Equal(Sunday, Assert.Single(combined, d => d.Overloaded).Date);
         Assert.True(plan.Update(new(5, "complete", plan.Items[0].Id), "editor"));
-        Assert.Equal(6.01m, plan.Loads().Sum(d => d.Hours));
-        Assert.DoesNotContain(plan.Loads(), d => d.Overloaded);
+        Assert.Equal(6.01m, plan.BuildLoads()!.Sum(d => d.Hours));
+        Assert.DoesNotContain(plan.BuildLoads()!, d => d.Overloaded);
     }
 
     [Fact]
@@ -57,9 +57,9 @@ public sealed class PlanningTests
         var revise = new UpdateWorkspace(4, "revise", plan.Items.Single().Id, "Move", "Ops", Sunday.AddDays(1));
         Assert.False(plan.Update(revise, "editor"));
         Assert.True(plan.Update(revise with { Due = Sunday }, "editor"));
-        Assert.Equal(10m, Assert.Single(plan.Loads()).Hours);
+        Assert.Equal(10m, Assert.Single(plan.BuildLoads()!).Hours);
         Assert.True(plan.Update(revise with { EstimateHours = 0 }, "editor"));
-        Assert.Empty(plan.Loads());
+        Assert.Empty(plan.BuildLoads()!);
         Assert.True(plan.Manage(change, "lead"));
     }
 
@@ -85,7 +85,7 @@ public sealed class PlanningTests
         var saved = JsonSerializer.Serialize(plan);
         var restored = JsonSerializer.Deserialize<Workspace>(saved)!;
         Assert.Equal(4m, restored.Scenarios[0].Loads[0].Capacity);
-        Assert.All(restored.Loads(), d => Assert.Equal(12m, d.Capacity));
+        Assert.All(restored.BuildLoads()!, d => Assert.Equal(12m, d.Capacity));
         Assert.Equal("lead", restored.Scenarios[0].Actor);
         Assert.Equal(6, restored.Scenarios[1].BaseRevision);
     }
@@ -119,7 +119,7 @@ public sealed class PlanningTests
     public void Legacy_payloads_remain_readable_and_old_commands_keep_the_same_serialized_shape()
     {
         var plan = JsonSerializer.Deserialize<Workspace>("""{"Items":[],"Projects":[],"Initiatives":[],"Notes":[]}""")!;
-        Assert.Empty(plan.Loads());
+        Assert.Empty(plan.BuildLoads()!);
         Assert.Empty(plan.Rollups());
         Assert.Empty(plan.Scenarios);
         var manage = JsonSerializer.SerializeToElement(new ManageWorkspace(0, "initiative", "Access", "Ops"));
@@ -128,5 +128,13 @@ public sealed class PlanningTests
         Assert.Equal(12, update.EnumerateObject().Count());
         Assert.Equal(JsonValueKind.Null, manage.GetProperty("Operation").ValueKind);
         Assert.Equal(JsonValueKind.Null, update.GetProperty("Operation").ValueKind);
+        var legacy = Plan();
+        Assert.True(legacy.Update(TaskRequest(legacy) with { ResourceId = null, EstimateHours = null }, "editor"));
+        var wire = JsonSerializer.SerializeToElement(legacy.View(), JsonSerializerOptions.Web);
+        Assert.False(wire.GetProperty("initiatives")[0].TryGetProperty("portfolioId", out _));
+        var item = wire.GetProperty("items")[0];
+        Assert.False(item.TryGetProperty("resourceId", out _));
+        Assert.False(item.TryGetProperty("estimateHours", out _));
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("prerequisite").ValueKind);
     }
 }

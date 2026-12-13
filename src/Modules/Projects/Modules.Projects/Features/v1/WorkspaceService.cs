@@ -68,8 +68,12 @@ internal sealed class WorkspaceService(
     {
         if (ScopedActor() is not { } actor || !await AllowedAsync(unit, actor, ProjectsPermissions.View, ct).ConfigureAwait(false)) return Results.Forbid();
         var row = await LoadAsync(unit.GetValueOrDefault(), ct).ConfigureAwait(false);
-        return Results.Ok(new { revision = row?.Revision ?? 0, data = Decode(row).View() });
+        return Snapshot(row);
     }
+
+    private static IResult Snapshot(WorkspaceRow? row) => Decode(row).View() is { } data
+        ? Results.Ok(new { revision = row?.Revision ?? 0, data })
+        : Results.UnprocessableEntity();
 
     internal async Task<IResult> ApplyAsync(long revision, Func<Workspace, string, bool> edit,
         Guid? unit, string permission, string action, Guid? operation = null, Guid? member = null, object? request = null, CancellationToken ct = default)
@@ -104,7 +108,7 @@ internal sealed class WorkspaceService(
             var committed = await db.Workspaces.AsNoTracking().SingleOrDefaultAsync(x =>
                 x.TenantId == _tenantId && x.UnitId == unit.GetValueOrDefault(), ct).ConfigureAwait(false);
             return committed is not null && committed.Revision >= previous.Revision
-                ? Results.Ok(new { committed.Revision, data = Decode(committed).View() }) : Results.Conflict();
+                ? Snapshot(committed) : Results.Conflict();
         }
         if (await ReplayAsync().ConfigureAwait(false) is { } replay) return replay;
         if (member.HasValue && (unit is null ||
@@ -136,7 +140,7 @@ internal sealed class WorkspaceService(
             _ => ExistingRecord()
         };
         var payload = JsonSerializer.Serialize(state);
-        if (payload.Length > 4_000_000) return Results.UnprocessableEntity();
+        if (payload.Length > 4_000_000 || state.View() is not { } data) return Results.UnprocessableEntity();
         if (row is null)
         {
             row = new WorkspaceRow { TenantId = _tenantId, UnitId = unit.GetValueOrDefault(), Payload = payload };
@@ -155,7 +159,7 @@ internal sealed class WorkspaceService(
         {
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             if (transaction is not null) await transaction.CommitAsync(ct).ConfigureAwait(false);
-            return Results.Ok(new { row.Revision, data = state.View() });
+            return Results.Ok(new { row.Revision, data });
         }
         catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException ||
             ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })

@@ -29,11 +29,11 @@ internal sealed partial class Workspace
     public List<Scenario> Scenarios { get; init; } = [];
 
     // Derived summaries are rebuilt only from the selected tenant/unit row, never persisted as live data.
-    internal object View() => new
+    internal object? View() => BuildLoads() is { } loads ? new
     {
         Initiatives, Projects, Items, Notes, Measurements, Portfolios, Calendars, Scenarios,
-        Loads = Loads(), Rollups = Rollups()
-    };
+        Loads = loads, Rollups = Rollups()
+    } : null;
 
     private bool SaveCalendar(ManageWorkspace command)
     {
@@ -66,7 +66,7 @@ internal sealed partial class Workspace
             Calendars.Find(c => c.Id == resource)?.WorkingDays(start, due).Any() == true;
     }
 
-    internal DailyLoad[] Loads(WorkItem? alternative = null)
+    internal DailyLoad[]? BuildLoads(WorkItem? alternative = null)
     {
         if (Calendars.Count == 0) return [];
         var resources = Calendars.ToDictionary(c => c.Id);
@@ -89,6 +89,8 @@ internal sealed partial class Workspace
                 var key = (id, days[i]);
                 int share = units / days.Length + (i < units % days.Length ? 1 : 0);
                 hours[key] = hours.GetValueOrDefault(key) + share / 100m;
+                // The persisted JSON limit does not bound the expanded daily forecast.
+                if (hours.Count > 25_000) return null;
             }
         }
         return hours.OrderBy(pair => pair.Key.Date).ThenBy(pair => pair.Key.Resource)
@@ -105,7 +107,8 @@ internal sealed partial class Workspace
             Items.Find(t => t.Id == command.Id) is not { Done: false, ResourceId: Guid resource, EstimateHours: decimal hours } task ||
             !CanEstimate(resource, hours, start, due)) return false;
 
-        var loads = Loads(task with { Start = start, Due = due });
+        var loads = BuildLoads(task with { Start = start, Due = due });
+        if (loads is null) return false;
         Scenarios.Add(new(title, command.Owner.Trim(), version, task.Id, resource, hours, start, due,
             task.Start, task.Due, command.Revision, actor, DateTimeOffset.UtcNow, loads));
         return true;

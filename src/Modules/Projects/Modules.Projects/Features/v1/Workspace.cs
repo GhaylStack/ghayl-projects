@@ -17,11 +17,13 @@ internal sealed record UpdateWorkspace(long Revision, string Action, Guid Id, st
     string? Owner = null, DateOnly? Due = null, Guid? Prerequisite = null, bool Milestone = false, string? Phase = null, DateOnly? Start = null, Guid? Member = null, Guid? Operation = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ResourceId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? EstimateHours = null);
-internal sealed record Initiative(Guid Id, string Title, string Owner, string? Objective, Guid? Member, Guid? PortfolioId = null);
+internal sealed record Initiative(Guid Id, string Title, string Owner, string? Objective, Guid? Member,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? PortfolioId = null);
 internal sealed record Delivery(Guid Id, Guid InitiativeId, string Title, string Owner, Guid? Member);
 internal sealed record WorkItem(Guid Id, Guid ProjectId, string Title, string Owner, DateOnly Due, Guid? Prerequisite, bool Done,
     DateOnly? Baseline = null, bool Active = false, bool Milestone = false, string? Phase = null, DateOnly? Start = null, Guid? Member = null,
-    Guid? ResourceId = null, decimal? EstimateHours = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ResourceId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? EstimateHours = null);
 internal sealed record HealthNote(Guid ProjectId, string Health, string Note, string Author, DateTimeOffset Recorded, string? Next = null, string? RiskOwner = null, DateOnly? Review = null);
 
 internal sealed record Measurement(Guid InitiativeId, string Title, string Unit, decimal Baseline, decimal Current,
