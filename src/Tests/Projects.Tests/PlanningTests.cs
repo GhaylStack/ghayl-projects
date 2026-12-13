@@ -1,0 +1,132 @@
+using System.Text.Json;
+using GhaylProjects.Modules.Projects.Features.v1;
+using Xunit;
+
+namespace Projects.Tests;
+
+public sealed class PlanningTests
+{
+    private static readonly DateOnly Sunday = new(2026, 12, 13);
+    private static readonly ManageWorkspace Calendar = new(0, "calendar", "Clinic", "Ops",
+        Weekdays: [0, 1, 2, 3, 4], HoursPerDay: 4, DaysOff: [Sunday.AddDays(1)]);
+
+    private static Workspace Plan()
+    {
+        var plan = new Workspace();
+        Assert.True(plan.Manage(Calendar, "lead"));
+        Assert.True(plan.Manage(new(1, "initiative", "Access", "Ops"), "lead"));
+        Assert.True(plan.Manage(new(2, "project", "Health", "Ops", plan.Initiatives.Single().Id), "lead"));
+        return plan;
+    }
+
+    private static UpdateWorkspace TaskRequest(Workspace plan) => new(3, "item", plan.Projects.Single().Id,
+        "Survey", "Ops", Sunday.AddDays(6), Start: Sunday, ResourceId: plan.Calendars.Single().Id, EstimateHours: 10);
+
+    [Fact]
+    public void Working_days_conserve_estimates_and_completion_releases_capacity()
+    {
+        var plan = Plan();
+        var task = TaskRequest(plan);
+        Assert.True(plan.Update(task, "editor"));
+        var load = plan.Loads();
+        Assert.Equal([Sunday, Sunday.AddDays(2), Sunday.AddDays(3), Sunday.AddDays(4)], load.Select(x => x.Date));
+        Assert.All(load, d => Assert.Equal(2.5m, d.Hours));
+        Assert.True(plan.Update(task with { EstimateHours = 6.01m }, "editor"));
+        var combined = plan.Loads();
+        Assert.Equal(16.01m, combined.Sum(d => d.Hours));
+        Assert.Equal(Sunday, Assert.Single(combined, d => d.Overloaded).Date);
+        Assert.True(plan.Update(new(5, "complete", plan.Items[0].Id), "editor"));
+        Assert.Equal(6.01m, plan.Loads().Sum(d => d.Hours));
+        Assert.DoesNotContain(plan.Loads(), d => d.Overloaded);
+    }
+
+    [Fact]
+    public void Calendar_edits_cannot_orphan_estimates_and_revisions_preserve_or_explicitly_clear_them()
+    {
+        var plan = Plan();
+        var task = TaskRequest(plan) with { Start = null, Due = Sunday };
+        Assert.False(plan.Manage(Calendar with { Weekdays = [1, 1] }, "lead"));
+        Assert.False(plan.Manage(Calendar with { HoursPerDay = 24.01m }, "lead"));
+        Assert.False(plan.Update(task with { Due = Sunday.AddDays(1) }, "editor"));
+        Assert.False(plan.Update(task with { ResourceId = Guid.NewGuid() }, "editor"));
+        Assert.False(plan.Update(task with { Start = Sunday, Due = Sunday.AddDays(366) }, "editor"));
+        Assert.False(plan.Update(task with { EstimateHours = 1.001m }, "editor"));
+        Assert.True(plan.Update(task, "editor"));
+        var change = Calendar with { Id = task.ResourceId, DaysOff = [Sunday] };
+        Assert.False(plan.Manage(change, "lead"));
+        var revise = new UpdateWorkspace(4, "revise", plan.Items.Single().Id, "Move", "Ops", Sunday.AddDays(1));
+        Assert.False(plan.Update(revise, "editor"));
+        Assert.True(plan.Update(revise with { Due = Sunday }, "editor"));
+        Assert.Equal(10m, Assert.Single(plan.Loads()).Hours);
+        Assert.True(plan.Update(revise with { EstimateHours = 0 }, "editor"));
+        Assert.Empty(plan.Loads());
+        Assert.True(plan.Manage(change, "lead"));
+    }
+
+    [Fact]
+    public void Versioned_simulation_substitutes_work_once_and_preserves_historical_load_after_replanning()
+    {
+        var plan = Plan();
+        var task = TaskRequest(plan) with { Due = Sunday, EstimateHours = 4 };
+        Assert.True(plan.Update(task, "editor"));
+        Assert.True(plan.Update(task with { Due = Sunday.AddDays(2), Start = null }, "editor"));
+        var live = JsonSerializer.Serialize(plan.Items);
+        var proposal = new ManageWorkspace(5, "scenario", "Alternative", "Ops", Id: plan.Items[0].Id,
+            Start: Sunday, Due: Sunday.AddDays(2), Version: 1);
+        Assert.True(plan.Manage(proposal, "lead"));
+        Assert.False(plan.Manage(proposal with { Title = " alternative " }, "lead"));
+        Assert.False(plan.Manage(proposal with { Version = 3 }, "lead"));
+        Assert.False(plan.Manage(proposal with { Version = 2, Id = Guid.NewGuid() }, "lead"));
+        Assert.True(plan.Manage(proposal with { Version = 2, Revision = 6, Start = Sunday.AddDays(2) }, "lead"));
+        Assert.Equal(live, JsonSerializer.Serialize(plan.Items));
+        Assert.Equal([2m, 6m], plan.Scenarios[0].Loads.Select(d => d.Hours));
+        Assert.Equal(8m, Assert.Single(plan.Scenarios[1].Loads).Hours);
+        Assert.True(plan.Manage(Calendar with { Id = task.ResourceId, HoursPerDay = 12 }, "lead"));
+        var saved = JsonSerializer.Serialize(plan);
+        var restored = JsonSerializer.Deserialize<Workspace>(saved)!;
+        Assert.Equal(4m, restored.Scenarios[0].Loads[0].Capacity);
+        Assert.All(restored.Loads(), d => Assert.Equal(12m, d.Capacity));
+        Assert.Equal("lead", restored.Scenarios[0].Actor);
+        Assert.Equal(6, restored.Scenarios[1].BaseRevision);
+    }
+
+    [Fact]
+    public void Nested_rollups_count_each_project_once_and_reject_foreign_parents_and_cycles()
+    {
+        var plan = Plan();
+        Guid? parent = null;
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.True(plan.Manage(new(3, "portfolio", $"Level {i}", "Ops", parent), "lead"));
+            parent = plan.Portfolios[^1].Id;
+        }
+        var assign = new ManageWorkspace(6, "assignPortfolio", "Access", "Ops", parent, Id: plan.Initiatives[0].Id);
+        Assert.False(plan.Manage(assign with { Parent = Guid.NewGuid() }, "lead"));
+        Assert.True(plan.Manage(assign, "lead"));
+        var move = new ManageWorkspace(7, "movePortfolio", "Level 0", "Ops", parent, Id: plan.Portfolios[0].Id);
+        Assert.False(plan.Manage(move, "lead"));
+        Assert.Null(plan.Portfolios[0].Parent);
+        Assert.True(plan.Update(TaskRequest(plan), "editor"));
+        Assert.True(plan.Update(new(8, "complete", plan.Items[0].Id), "editor"));
+        Assert.True(plan.Manage(new(9, "project", "Empty", "Ops", assign.Id), "lead"));
+        Assert.All(plan.Rollups(), r => Assert.Equal(new PortfolioRollup(r.PortfolioId, 2, 1, 1, 10), r));
+        Assert.True(plan.Manage(move with { Id = parent, Parent = null }, "lead"));
+        Assert.Equal(0, plan.Rollups()[0].Total);
+        Assert.Equal(1, plan.Rollups()[2].Total);
+    }
+
+    [Fact]
+    public void Legacy_payloads_remain_readable_and_old_commands_keep_the_same_serialized_shape()
+    {
+        var plan = JsonSerializer.Deserialize<Workspace>("""{"Items":[],"Projects":[],"Initiatives":[],"Notes":[]}""")!;
+        Assert.Empty(plan.Loads());
+        Assert.Empty(plan.Rollups());
+        Assert.Empty(plan.Scenarios);
+        var manage = JsonSerializer.SerializeToElement(new ManageWorkspace(0, "initiative", "Access", "Ops"));
+        var update = JsonSerializer.SerializeToElement(new UpdateWorkspace(0, "item", Guid.NewGuid()));
+        Assert.Equal(15, manage.EnumerateObject().Count());
+        Assert.Equal(12, update.EnumerateObject().Count());
+        Assert.Equal(JsonValueKind.Null, manage.GetProperty("Operation").ValueKind);
+        Assert.Equal(JsonValueKind.Null, update.GetProperty("Operation").ValueKind);
+    }
+}

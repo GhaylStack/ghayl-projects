@@ -68,7 +68,7 @@ internal sealed class WorkspaceService(
     {
         if (ScopedActor() is not { } actor || !await AllowedAsync(unit, actor, ProjectsPermissions.View, ct).ConfigureAwait(false)) return Results.Forbid();
         var row = await LoadAsync(unit.GetValueOrDefault(), ct).ConfigureAwait(false);
-        return Results.Ok(new { revision = row?.Revision ?? 0, data = Decode(row) });
+        return Results.Ok(new { revision = row?.Revision ?? 0, data = Decode(row).View() });
     }
 
     internal async Task<IResult> ApplyAsync(long revision, Func<Workspace, string, bool> edit,
@@ -104,7 +104,7 @@ internal sealed class WorkspaceService(
             var committed = await db.Workspaces.AsNoTracking().SingleOrDefaultAsync(x =>
                 x.TenantId == _tenantId && x.UnitId == unit.GetValueOrDefault(), ct).ConfigureAwait(false);
             return committed is not null && committed.Revision >= previous.Revision
-                ? Results.Ok(new { committed.Revision, data = Decode(committed) }) : Results.Conflict();
+                ? Results.Ok(new { committed.Revision, data = Decode(committed).View() }) : Results.Conflict();
         }
         if (await ReplayAsync().ConfigureAwait(false) is { } replay) return replay;
         if (member.HasValue && (unit is null ||
@@ -112,8 +112,16 @@ internal sealed class WorkspaceService(
             return Results.UnprocessableEntity();
         if ((row?.Revision ?? 0) != revision) return Results.Conflict();
         var state = Decode(row);
-        var target = (request as UpdateWorkspace)?.Id;
-        var before = state.Items.Find(x => x.Id == target);
+        var target = (request as UpdateWorkspace)?.Id ?? (request as ManageWorkspace)?.Id;
+        object? ExistingRecord() => action switch
+        {
+            "calendar" => state.Calendars.Find(c => c.Id == target),
+            "movePortfolio" => state.Portfolios.Find(p => p.Id == target),
+            "assignPortfolio" => state.Initiatives.Find(i => i.Id == target),
+            "revise" or "link" or "start" or "complete" => state.Items.Find(x => x.Id == target),
+            _ => null
+        };
+        var before = ExistingRecord();
         if (!edit(state, actor)) return Results.UnprocessableEntity();
         object? after = action switch
         {
@@ -122,7 +130,10 @@ internal sealed class WorkspaceService(
             "health" => state.Notes[^1],
             "measure" => state.Measurements[^1],
             "item" => state.Items[^1],
-            _ => state.Items.Find(x => x.Id == target)
+            "portfolio" => state.Portfolios[^1],
+            "calendar" when target is null => state.Calendars[^1],
+            "scenario" => state.Scenarios[^1],
+            _ => ExistingRecord()
         };
         var payload = JsonSerializer.Serialize(state);
         if (payload.Length > 4_000_000) return Results.UnprocessableEntity();
@@ -144,7 +155,7 @@ internal sealed class WorkspaceService(
         {
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             if (transaction is not null) await transaction.CommitAsync(ct).ConfigureAwait(false);
-            return Results.Ok(new { row.Revision, data = state });
+            return Results.Ok(new { row.Revision, data = state.View() });
         }
         catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException ||
             ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })

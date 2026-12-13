@@ -1,20 +1,33 @@
+using System.Text.Json.Serialization;
+
 namespace GhaylProjects.Modules.Projects.Features.v1;
 
+// Omit new null fields to retain pre-upgrade operation fingerprints.
 internal sealed record ManageWorkspace(long Revision, string Action, string Title, string Owner, Guid? Parent = null,
     string? Next = null, decimal? Baseline = null, decimal? Current = null, decimal? Target = null, DateOnly? Observed = null,
-    string? Objective = null, string? RiskOwner = null, DateOnly? Review = null, Guid? Member = null, Guid? Operation = null);
+    string? Objective = null, string? RiskOwner = null, DateOnly? Review = null, Guid? Member = null, Guid? Operation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? Id = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int[]? Weekdays = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? HoursPerDay = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly[]? DaysOff = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? Start = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? Due = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Version = null);
 internal sealed record UpdateWorkspace(long Revision, string Action, Guid Id, string? Title = null,
-    string? Owner = null, DateOnly? Due = null, Guid? Prerequisite = null, bool Milestone = false, string? Phase = null, DateOnly? Start = null, Guid? Member = null, Guid? Operation = null);
-internal sealed record Initiative(Guid Id, string Title, string Owner, string? Objective, Guid? Member);
+    string? Owner = null, DateOnly? Due = null, Guid? Prerequisite = null, bool Milestone = false, string? Phase = null, DateOnly? Start = null, Guid? Member = null, Guid? Operation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ResourceId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? EstimateHours = null);
+internal sealed record Initiative(Guid Id, string Title, string Owner, string? Objective, Guid? Member, Guid? PortfolioId = null);
 internal sealed record Delivery(Guid Id, Guid InitiativeId, string Title, string Owner, Guid? Member);
 internal sealed record WorkItem(Guid Id, Guid ProjectId, string Title, string Owner, DateOnly Due, Guid? Prerequisite, bool Done,
-    DateOnly? Baseline = null, bool Active = false, bool Milestone = false, string? Phase = null, DateOnly? Start = null, Guid? Member = null);
+    DateOnly? Baseline = null, bool Active = false, bool Milestone = false, string? Phase = null, DateOnly? Start = null, Guid? Member = null,
+    Guid? ResourceId = null, decimal? EstimateHours = null);
 internal sealed record HealthNote(Guid ProjectId, string Health, string Note, string Author, DateTimeOffset Recorded, string? Next = null, string? RiskOwner = null, DateOnly? Review = null);
 
 internal sealed record Measurement(Guid InitiativeId, string Title, string Unit, decimal Baseline, decimal Current,
     decimal Target, DateOnly Observed);
 
-internal sealed class Workspace
+internal sealed partial class Workspace
 {
     public List<Initiative> Initiatives { get; init; } = [];
     public List<Delivery> Projects { get; init; } = [];
@@ -32,8 +45,14 @@ internal sealed class Workspace
         if (!Valid(actor) || !Valid(command.Title) || !Valid(command.Owner)) return false;
         switch (command.Action)
         {
-            case "initiative" when Initiatives.Count < 100 && (command.Objective is null || Valid(command.Objective)):
-                Initiatives.Add(new(Guid.NewGuid(), command.Title.Trim(), command.Owner.Trim(), command.Objective?.Trim() ?? command.Title.Trim(), command.Member));
+            case "calendar":
+                return SaveCalendar(command);
+            case "scenario":
+                return SaveScenario(command, actor);
+            case "portfolio" or "movePortfolio" or "assignPortfolio":
+                return ManagePortfolio(command);
+            case "initiative" when Initiatives.Count < 100 && (command.Objective is null || Valid(command.Objective)) && HasParent(command.Parent):
+                Initiatives.Add(new(Guid.NewGuid(), command.Title.Trim(), command.Owner.Trim(), command.Objective?.Trim() ?? command.Title.Trim(), command.Member, command.Parent));
                 return true;
             case "project" when Projects.Count < 300 && command.Parent is Guid initiative &&
                 Initiatives.Exists(x => x.Id == initiative):
@@ -68,7 +87,8 @@ internal sealed class Workspace
             if (Items.Count >= 1500 || !Projects.Exists(x => x.Id == command.Id) ||
                 !Valid(command.Title) || !Valid(command.Owner) || command.Due is not DateOnly due || due == default || command.Prerequisite.HasValue)
                 return false;
-            Items.Add(new(Guid.NewGuid(), command.Id, command.Title!.Trim(), command.Owner!.Trim(), due, null, false, due, false, command.Milestone, command.Phase?.Trim(), command.Start, command.Member));
+            if (!CanEstimate(command.ResourceId, command.EstimateHours, command.Start ?? due, due)) return false;
+            Items.Add(new(Guid.NewGuid(), command.Id, command.Title!.Trim(), command.Owner!.Trim(), due, null, false, due, false, command.Milestone, command.Phase?.Trim(), command.Start, command.Member, command.ResourceId, command.EstimateHours));
             return true;
         }
         int index = Items.FindIndex(x => x.Id == command.Id);
@@ -78,7 +98,13 @@ internal sealed class Workspace
         {
             if (!Valid(command.Title) || !Valid(command.Owner) || command.Due is not DateOnly revised || revised == default)
                 return false;
+            bool preserve = command.ResourceId is null && command.EstimateHours is null;
+            var resource = preserve ? item.ResourceId : command.ResourceId;
+            var estimate = preserve ? item.EstimateHours : command.EstimateHours;
+            if (resource is null && estimate == 0) estimate = null;
+            if (!CanEstimate(resource, estimate, command.Start ?? revised, revised)) return false;
             Items[index] = item with { Title = command.Title!.Trim(), Owner = command.Owner!.Trim(),
+                ResourceId = resource, EstimateHours = estimate,
                 Due = revised, Baseline = item.Baseline ?? item.Due, Phase = command.Phase?.Trim(), Start = command.Start, Member = command.Member };
             return true;
         }
