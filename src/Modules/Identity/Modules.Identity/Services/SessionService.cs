@@ -540,8 +540,12 @@ internal static class BoundSession
         var accessor = provider.GetRequiredService<IMultiTenantContextAccessor<AppTenantInfo>>();
         var setter = provider.GetRequiredService<IMultiTenantContextSetter>();
         var previous = accessor.MultiTenantContext;
+        // The store has no cancellation overload. Abandoning the await would dispose
+        // this scope and its pooled connection while the lookup is still reading.
+        ct.ThrowIfCancellationRequested();
         var tenant = await provider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>()
-            .GetAsync(tenantId).WaitAsync(ct);
+            .GetAsync(tenantId);
+        ct.ThrowIfCancellationRequested();
         if (tenant is null || !tenant.IsActive || !string.Equals(tenant.Id, tenantId, StringComparison.Ordinal))
         {
             throw new UnauthorizedException("Invalid tenant").Localized("Error.InvalidTenant");

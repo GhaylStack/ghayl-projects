@@ -17,3 +17,6 @@ __pycache__/
 *.pyc
 *.pfx
 *.key
+
+# Runtime records may contain private events.
+**/audit-dlq/
