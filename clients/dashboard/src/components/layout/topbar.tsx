@@ -77,10 +77,9 @@ function SquareUserAvatar({ src, name }: { src?: string | null; name?: string | 
   const showImage = Boolean(src) && !failed;
   return (
     <span
-      aria-hidden
       className={cn(
         "grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg",
-        "bg-[oklch(from_var(--color-primary)_l_c_h_/_0.15)] text-[var(--color-primary)]",
+        "bg-[oklch(from_var(--color-primary)_l_c_h_/_0.15)] text-[var(--color-foreground)]",
         "font-display text-[11px] font-bold tracking-tight",
       )}
     >
@@ -405,7 +404,6 @@ export function Topbar() {
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            aria-label={t("profileMenu.open")}
             className={cn(
               "group flex cursor-pointer items-center gap-2.5 rounded-lg py-1 ps-1 pe-2 outline-none",
               "transition-colors duration-[var(--duration-fast)] ease-[var(--ease-out-cubic)]",
@@ -414,10 +412,10 @@ export function Topbar() {
               "data-[state=open]:bg-[var(--color-accent)]",
             )}
           >
-            {/* Rose-tinted square avatar tile — photo if set, else initials. */}
+            <span className="sr-only">{t("profileMenu.open")}</span>
             <SquareUserAvatar src={avatarUrl} name={user?.name ?? user?.email} />
             {/* Name + role caption — desktop only */}
-            <div className="hidden min-w-0 text-start md:block">
+            <div className="sr-only md:not-sr-only md:min-w-0 md:text-start">
               <p className="truncate text-[12px] font-medium leading-none text-[var(--color-foreground)]">
                 {user?.name ?? user?.email ?? t("unknownUser")}
               </p>
