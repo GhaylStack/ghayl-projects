@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { installShellMocks } from "../helpers/shell-mocks";
 import { TEST_USER, seedAuthedSession } from "../helpers/auth-seed";
 import { expect, test } from "@playwright/test";
@@ -109,3 +110,82 @@ test("Unit report weights items, follows a cross-project blocker and clears revo
   await expect(page.locator("article")).toHaveCount(0);
   expect(downloads).toBe(0);
 });
+
+for (const [locale, theme] of [["en-US", "dark"], ["ar-OM", "light"]]) {
+  test(`Planning, versioned simulations and calendar errors in ${locale} ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedAuthedSession(page, TEST_USER);
+    await installShellMocks(page);
+    await page.addInitScript(([locale, theme]) => {
+      localStorage.setItem("GhaylProjects.dashboard.lng", locale);
+      localStorage.setItem("GhaylProjects.theme", theme);
+    }, [locale, theme]);
+    const permissions = ["View", "Manage", "Update"].map(p => "Permissions.Projects.Workspace." + p);
+    const load = { resourceId: "r", hours: 9, date: "2026-12-13", capacity: 8, overloaded: true };
+    const task = { id: "t", projectId: "p", title: "Survey", due: load.date, owner: "Team", resourceId: "r", estimateHours: 9 };
+    const data = {
+      initiatives: [{ id: "i", title: "Health", portfolioId: "b", owner: "Crew" }],
+      projects: [{ id: "p", title: "Access", initiativeId: "i", owner: "Team" }],
+      items: [task, { id: "u", projectId: "p", title: "Approval", prerequisite: "t", owner: "Lead", due: "2026-12-14" }],
+      portfolios: [{ id: "a", title: "Capital", owner: "Crew" }, { id: "b", parent: "a", title: "عيادة", owner: "Team" }],
+      rollups: ["a", "b"].map(portfolioId => ({ portfolioId, total: 2, projects: 1, done: 0, estimateHours: 9 })),
+      calendars: [{ id: "r", title: "Clinic", owner: "Team", weekdays: [0, 1, 2, 3, 4], hoursPerDay: 8, daysOff: ["2026-12-15"] }],
+      loads: [load], notes: [], scenarios: [] as object[],
+    };
+    await page.route("**/api/v1/identity/permissions", route => route.fulfill({ json: permissions }));
+    await page.route("**/api/v1/projects/units", route => route.fulfill({ json: [] }));
+    const snapshot = () => ({ revision: 1 + data.scenarios.length, data });
+    await page.route("**/api/v1/projects/workspace", route => route.fulfill({ json: snapshot() }));
+    await page.route("**/api/v1/projects/manage", route => {
+      const body = route.request().postDataJSON();
+      if (body.action === "calendar") return route.fulfill({ status: 422, json: { title: "Invalid" } });
+      expect(body).toMatchObject({ action: "scenario", id: "t", title: "Option A", version: data.scenarios.length + 1,
+        start: "2026-12-14", due: "2026-12-14", revision: snapshot().revision });
+      data.scenarios.push({ ...body, taskId: body.id, resourceId: "r", actor: "Lead", recorded: "2026-12-13T08:00:00Z",
+        estimateHours: 9, baseRevision: body.revision, originalDue: task.due, loads: [{ ...load, date: body.due }] });
+      return route.fulfill({ json: snapshot() });
+    });
+    await page.goto("/projects");
+    const planning = page.getByTestId("planning");
+    await planning.locator(":scope > summary").press("Enter");
+    await expect(page.getByTestId("capacity")).toContainText(/Over capacity|تجاوز السعة/);
+    await expect(page.getByTestId("portfolios")).toContainText("0/2 (0%)");
+    await expect(page.getByTestId("portfolios")).toContainText("عيادة");
+    await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar-OM" ? "rtl" : "ltr");
+    expect(await page.locator("html").evaluate(el => el.classList.contains("dark"))).toBe(theme === "dark");
+    const form = page.getByTestId("scenario-form");
+    for (const version of [1, 2]) {
+      for (const [k, v] of Object.entries({ title: "Option A", owner: "Lead", start: "2026-12-14", due: "2026-12-14" })) {
+        await form.locator("[name=" + k + "]").fill(v);
+      }
+      await form.getByRole("button").click();
+      await expect(page.getByTestId("scenarios").locator("summary")).toHaveCount(version);
+    }
+    await page.reload();
+    await planning.locator(":scope > summary").press("Enter");
+    const result = page.getByTestId("scenarios").locator("details").first();
+    await expect(result.locator("summary")).toContainText(/Version 2|الإصدار 2/);
+    await result.locator("summary").press("Enter");
+    await expect(result).toContainText(task.due);
+    await expect(result).toContainText("2026-12-14");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect(result.getByRole("table")).toBeVisible();
+    await result.screenshot({ path: "test-results/planning-" + locale + ".png" });
+    const download = page.waitForEvent("download");
+    await page.getByTestId("export-plan").click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("ghayl-planning.json");
+    const exported = JSON.parse(await readFile(await file.path(), "utf8"));
+    expect(exported).toMatchObject({ revision: 3, loads: data.loads, rollups: data.rollups, items: [task] });
+    expect(exported.scenarios).toHaveLength(2);
+    await page.getByText(/Timeline by due date|الجدول الزمني حسب الاستحقاق/).press("Enter");
+    await page.getByRole("link", { name: /Survey — Team/ }).press("Enter");
+    await expect(page.locator("#task-t")).toBeFocused();
+    const calendar = page.getByTestId("calendar-form");
+    await calendar.locator("[name=title]").fill("New");
+    await calendar.locator("[name=owner]").fill("Lead");
+    await calendar.getByRole("button").click();
+    await expect(page.getByRole("alert").filter({ hasText: /working days|أيام العمل/ })).toBeFocused();
+    await expect(calendar.locator("[name=title]")).toHaveValue("New");
+  });
+}

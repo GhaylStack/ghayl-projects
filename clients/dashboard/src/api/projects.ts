@@ -1,22 +1,37 @@
 import { apiFetch } from "@/lib/api-client";
 
 type Named = { id: string; title: string; owner: string; member?: string; objective?: string };
-export type Item = Named & {
+export type Calendar = Named & { weekdays: number[]; hoursPerDay: number; daysOff: string[] };
+export type Load = { resourceId: string; date: string; hours: number; capacity: number; overloaded: boolean };
+type Estimate = { resourceId?: string; estimateHours?: number };
+type Scenario = {
+  title: string; owner: string; version: number; taskId: string; resourceId: string; estimateHours: number; start: string; due: string;
+  originalStart?: string; originalDue: string; baseRevision: number; actor: string; recorded: string; loads: Load[];
+};
+export type Item = Named & Estimate & {
   projectId: string; due: string; prerequisite: string | null; done: boolean;
   start?: string; active: boolean; phase?: string; milestone: boolean; baseline?: string;
 };
 type Metric = { baseline: number; current: number; target: number; observed: string };
-type Data = {
+export type Data = {
+  portfolios?: (Named & { parent?: string })[];
+  calendars?: Calendar[];
+  scenarios?: Scenario[];
+  loads?: Load[];
+  rollups?: { portfolioId: string; projects: number; total: number; done: number; estimateHours: number }[];
   measurements: (Metric & { initiativeId: string; unit: string; title: string })[];
-  initiatives: Named[];
+  initiatives: (Named & { portfolioId?: string })[];
   projects: (Named & { initiativeId: string })[];
   items: Item[];
   notes: { projectId: string; health: "onTrack" | "atRisk"; note: string; next?: string; riskOwner?: string; review?: string; author: string; recorded: string }[];
 };
 export type Edit =
+  | { route: "manage"; action: "portfolio" | "movePortfolio" | "assignPortfolio"; id?: string; parent?: string; title: string; owner: string }
+  | (Omit<Calendar, "id"> & { route: "manage"; action: "calendar"; id?: string })
+  | (Pick<Scenario, "title" | "owner" | "start" | "due" | "version"> & { route: "manage"; action: "scenario"; id: string })
   | { route: "manage"; action: "initiative" | "project" | "health"; title: string; owner: string; parent?: string; next?: string; objective?: string; member?: string; riskOwner?: string; review?: string }
   | (Metric & { route: "manage"; action: "measure"; title: string; owner: string; parent: string })
-  | { route: "update"; action: "item" | "revise"; milestone?: boolean; phase?: string; start?: string; member?: string; id: string; title: string; owner: string; due: string }
+  | (Estimate & { route: "update"; action: "item" | "revise"; milestone?: boolean; phase?: string; start?: string; member?: string; id: string; title: string; owner: string; due: string })
   | { route: "update"; action: "link" | "start" | "complete"; id: string; prerequisite?: string | null };
 
 type ResponseData = { revision: number; data: Data };

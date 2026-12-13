@@ -7,10 +7,8 @@ import { Input } from "@/components/ui/input";
 import { ApiRequestError } from "@/lib/api-client";
 import { readUnits, readWorkspace, saveWorkspace, type Edit, type Item } from "@/api/projects";
 
-const panel = "min-w-0 space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4";
-const choice = "block min-h-9 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-card)] px-2";
-const layout = "grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3";
-const field = (data: FormData, key: string) => String(data.get(key) ?? "").trim();
+import { choice, layout, field, panel } from "./fields";
+import { Planning, EstimateFields } from "./planning";
 
 export function ProjectsPage() {
   const { user, permissionsHydrated } = useAuth();
@@ -76,6 +74,7 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
       }
     },
   });
+  const [draft, resetDraft] = useState(0);
   const [selection, select] = useState("");
   const preference = JSON.stringify(queryKey);
   const [filter, setFilter] = useState<Filter>(() => filters.find(k => k === localStorage.getItem(preference)) ?? "all");
@@ -93,17 +92,34 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
   const submit = (build: (form: FormData) => Edit) => (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
-    save.mutate({ operation: crypto.randomUUID(), revision, edit: build(new FormData(form)) }, { onSuccess: () => form.reset() });
+    const edit = build(new FormData(form));
+    save.mutate({ operation: crypto.randomUUID(), revision, edit }, { onSuccess: () => {
+      form.reset();
+      if (edit.action === "item") resetDraft(n => n + 1);
+    } });
   };
+  const invalidPlan = save.error instanceof ApiRequestError && [400, 422].includes(save.error.status) &&
+    (["calendar", "portfolio", "movePortfolio", "assignPortfolio", "scenario"].includes(save.variables?.edit.action ?? "") ||
+      !!(save.variables && "resourceId" in save.variables.edit));
   const feedback = save.isError ? (
-    <div className={panel} role="alert">
-      {save.error instanceof ApiRequestError && save.error.status === 409 ? t("conflict") : t("unsaved")}
+    <div className={panel} role="alert" tabIndex={-1} ref={node => { node?.focus(); }}>
+      {save.error instanceof ApiRequestError && save.error.status === 409 ? t("conflict") : invalidPlan ? t("invalidPlan") : t("unsaved")}
       {save.variables && !(save.error instanceof ApiRequestError) &&
         <Button onClick={() => save.mutate(save.variables)}>{t("retry")}</Button>}
       <Button variant="outline" onClick={() => { save.reset(); void query.refetch(); }}>{t("reload")}</Button>
     </div>
   ) : <p role="status">{save.isPending ? t("saving") : save.isSuccess ? t("saved") : ""}</p>;
 
+  const calendars = new Map(data.calendars?.map(c => [c.id, c]));
+  const estimate = (form: FormData, item?: Item) => {
+    const resourceId = field(form, "resourceId");
+    if (resourceId) return { resourceId, estimateHours: Number(field(form, "estimateHours")) };
+    return item?.resourceId ? { estimateHours: 0 } : {};
+  };
+  const focusTask = (task: Item) => {
+    select(task.projectId); setFilter("all"); find(""); edit(""); remember(false);
+    requestAnimationFrame(() => document.getElementById("task-" + task.id)?.focus());
+  };
   const project = data.projects.find(p => p.id === selection) ?? data.projects[0];
   const initiative = data.initiatives.find(i => i.id === project?.initiativeId);
   const items = data.items.filter(item => item.projectId === project?.id);
@@ -117,7 +133,7 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
   const visible = items.filter(item => matches(item, filter) &&
     [item.title, item.owner, item.phase].some(v => v?.toLowerCase().includes(search.trim().toLowerCase())));
   const scheduled = [...visible].sort((a, b) => a.due.localeCompare(b.due));
-  const download = async () => {
+  const download = async (planning = false) => {
     const version = ++exportVersion.current;
     const fresh = await query.refetch();
     if (version !== exportVersion.current || !fresh.isSuccess || fresh.data.revision !== revision) return;
@@ -126,10 +142,14 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
     if (fresh.data.data !== data ||
         today !== new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Muscat" }).format(new Date())) return;
 
-    const file = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), revision, initiative, project, items: visible, notes, measurements: data.measurements?.filter(m => m.initiativeId === initiative?.id) }, null, 2)], { type: "application/json" });
+    const report = planning ? {
+      initiatives: data.initiatives, projects: data.projects, items: data.items.filter(i => i.resourceId),
+      calendars: data.calendars, loads: data.loads, scenarios: data.scenarios, portfolios: data.portfolios, rollups: data.rollups,
+    } : { initiative, project, items: visible, notes, measurements: data.measurements?.filter(m => m.initiativeId === initiative?.id) };
+    const file = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), revision, ...report }, null, 2)], { type: "application/json" });
     const anchor = document.createElement("a");
     anchor.href = URL.createObjectURL(file);
-    anchor.download = "ghayl-projects.json";
+    anchor.download = planning ? "ghayl-planning.json" : "ghayl-projects.json";
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
   };
@@ -163,6 +183,7 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
         <label>{t("project")}<Input required name="title" maxLength={140} dir="auto" /></label>{owner}{member()}{add}
       </form>}
     </details>}
+    <Planning download={() => void download(true)} data={data} canManage={canManage} blocked={blocked} submit={submit} unit={unit} />
     {!project ? <p>{t("empty")}</p> : <>
       <section className={panel}>
         <label>{t("project")}<select className={choice} value={project.id} onChange={e => { select(e.target.value); find(""); edit(""); }}>
@@ -212,27 +233,29 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
         </div>
         <details>
           <summary className="cursor-pointer font-semibold">{t("timeline")}</summary>
+          {!scheduled.length && <p>{t("noMatch")}</p>}
           <ol className="border-s-2 ps-3">
             {scheduled.map(i => <li key={i.id} className="py-2">
-              <a href={"#task-" + i.id} className="underline"><bdi>{i.due}</bdi> · {i.milestone && t("milestone")} <bdi>{i.title}</bdi></a>
+              <a href={"#task-" + i.id} className="underline">{i.start && <><bdi>{i.start}</bdi> – </>}<bdi>{i.due}</bdi> · <bdi>{i.phase}</bdi> {i.milestone && t("milestone")} <bdi>{i.title}</bdi></a>
               {variance(i)}
-              {i.prerequisite && <button className="ms-2 underline" onClick={() => {
-                const prior = byId.get(i.prerequisite ?? "");
-                if (!prior) return;
-                select(prior.projectId); setFilter("all"); find(""); edit("");
-                requestAnimationFrame(() => document.getElementById("task-" + prior.id)?.focus());
-              }}>{t("dependency")} · <bdi>{byId.get(i.prerequisite)?.title}</bdi></button>}
+              {i.prerequisite && (() => {
+                const prior = byId.get(i.prerequisite);
+                return prior ? <a href={"#task-" + prior.id} className="ms-2 underline" onClick={e => {
+                  e.preventDefault(); focusTask(prior);
+                }}>{t("dependency")} · <bdi>{prior.title} — {prior.owner}</bdi></a> : t("restricted");
+              })()}
             </li>)}
           </ol>
         </details>
         {canUpdate && <form key={project.id} className={layout} onSubmit={submit(f => ({
-          route: "update", action: "item", id: project.id, phase: field(f, "phase") || undefined, start: field(f, "start") || undefined, member: field(f, "member") || undefined, milestone: f.has("milestone"), title: field(f, "title"), owner: field(f, "owner"), due: field(f, "due"),
+          route: "update", action: "item", ...estimate(f), id: project.id, phase: field(f, "phase") || undefined, start: field(f, "start") || undefined, member: field(f, "member") || undefined, milestone: f.has("milestone"), title: field(f, "title"), owner: field(f, "owner"), due: field(f, "due"),
         }))}>
           <label>{t("work")}<Input required name="title" maxLength={140} dir="auto" /></label>{owner}
           <label>{t("due")}<Input type="date" name="due" dir="ltr" required /></label>
           {member()}<label>{t("from")}<Input name="start" type="date" dir="ltr" /></label>
           <label>{t("phase")}<Input name="phase" maxLength={140} dir="auto" /></label>
-          <label><input type="checkbox" name="milestone" /> {t("milestone")}</label>{add}
+          <label><input type="checkbox" name="milestone" /> {t("milestone")}</label>
+          <EstimateFields key={draft} calendars={data.calendars} />{add}
         </form>}
         {!visible.length && <p>{t("noMatch")}</p>}
         {visible.map(item => {
@@ -241,21 +264,20 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
             <h3 className="font-semibold">{item.milestone && t("milestone")} <bdi>{item.phase}</bdi> <bdi>{item.title}</bdi> · <bdi>{item.owner} {item.member}</bdi></h3>
             <p>{item.start && <><bdi>{item.start}</bdi> – </>}<bdi>{new Date(item.due + "T00:00:00Z").toLocaleDateString(i18n.language, { timeZone: "UTC" })}</bdi>
               {" · "}{item.done ? t("done") : item.active ? t("active") : t("open")} {isLate(item) && t("late")}{variance(item)}</p>
-            {dependency && <p>{isBlocked(item) ? t("blocked") : t("dependency")} · <button className="underline" onClick={() => {
-              select(dependency.projectId); setFilter("all"); find(""); edit("");
-              requestAnimationFrame(() => document.getElementById("task-" + dependency.id)?.focus());
-            }}><bdi>{dependency.title} — {dependency.owner}</bdi></button></p>}
+            {item.resourceId && <p>{t("resource")} · <bdi>{calendars.get(item.resourceId)?.title}</bdi> · {t("estimateHours")} <bdi>{item.estimateHours}</bdi></p>}
+            {item.prerequisite && !dependency && <p>{t("restricted")}</p>}
+            {dependency && <p>{isBlocked(item) ? t("blocked") : t("dependency")} · <button className="underline" onClick={() => focusTask(dependency)}><bdi>{dependency.title} — {dependency.owner}</bdi></button></p>}
             {canUpdate && !item.done && <div className={layout}>
               {!item.active && <Button disabled={blocked || isBlocked(item)} variant="outline" onClick={() =>
                 save.mutate({ operation: crypto.randomUUID(), revision, edit: { route: "update", action: "start", id: item.id } })}>{t("start")}</Button>}
               <Button variant="outline" aria-expanded={editing === item.id} onClick={() => edit(editing === item.id ? "" : item.id)}>{t("revise")}</Button>
-              {editing === item.id && <><label>{t("dependency")}<select className={choice} disabled={blocked} value={item.prerequisite ?? ""}
+              {editing === item.id && <><label>{t("dependency")}<select className={choice} name="prerequisite" disabled={blocked} value={item.prerequisite ?? ""}
                 onChange={e => save.mutate({ operation: crypto.randomUUID(), revision, edit: { route: "update", action: "link", id: item.id, prerequisite: e.target.value || null } })}>
                 <option value="">{t("independent")}</option>
                 {data.items.filter(i => i.id !== item.id && (!item.active || i.done || i.id === item.prerequisite)).map(i => <option key={i.id} value={i.id}>{data.projects.find(p => p.id === i.projectId)?.title} · {i.title} · {i.owner}</option>)}
               </select></label>
               <form key={revision} className="col-span-full grid gap-2 sm:grid-cols-2" onSubmit={submit(f => ({
-                route: "update", action: "revise", id: item.id, title: field(f, "title"), owner: field(f, "owner"),
+                route: "update", action: "revise", ...estimate(f, item), id: item.id, title: field(f, "title"), owner: field(f, "owner"),
                 due: field(f, "due"), phase: field(f, "phase") || undefined, start: field(f, "start") || undefined, member: field(f, "member") || undefined,
               }))}>
                 <label>{t("work")}<Input name="title" defaultValue={item.title} required maxLength={140} /></label>
@@ -263,6 +285,7 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
                 {member(item.member)}<label>{t("from")}<Input name="start" type="date" dir="ltr" defaultValue={item.start ?? ""} /></label>
                 <label>{t("phase")}<Input name="phase" defaultValue={item.phase} maxLength={140} /></label>
                 <label>{t("due")}<Input name="due" type="date" dir="ltr" defaultValue={item.due} required /></label>
+                <EstimateFields calendars={data.calendars} item={item} />
                 <Button disabled={blocked}>{t("save")}</Button>
               </form></>}
               <Button disabled={blocked || isBlocked(item)} onClick={() => save.mutate({ operation: crypto.randomUUID(), revision, edit: { route: "update", action: "complete", id: item.id } })}>{t("complete")}</Button>
