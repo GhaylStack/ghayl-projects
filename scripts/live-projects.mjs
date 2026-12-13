@@ -75,6 +75,16 @@ try {
     [[1, "2026-12-16", 10, true], [2, "2026-12-16", 5, false]]);
   for (const key of ["initiatives", "portfolios", "projects", "items", "loads", "rollups"])
     assert.deepEqual(clear.data[key], committed.data[key]);
+  const planFile = page.waitForEvent("download");
+  await page.getByTestId("export-plan").press("Enter");
+  const downloadedPlan = await planFile;
+  assert.equal(downloadedPlan.suggestedFilename(), "ghayl-planning.json");
+  const snapshot = JSON.parse(await readFile(await downloadedPlan.path(), "utf8"));
+  assert.equal(snapshot.revision, clear.revision);
+  assert.ok(Number.isFinite(Date.parse(snapshot.exportedAt)));
+  for (const key of ["initiatives", "projects", "calendars", "portfolios", "loads", "rollups", "scenarios"])
+    assert.deepEqual(snapshot[key], clear.data[key]);
+  assert.deepEqual(snapshot.items, clear.data.items.filter(item => item.resourceId));
   const versions = page.getByTestId("scenarios").locator("details");
   await expect(versions).toHaveCount(2);
   await versions.last().locator("summary").press("Enter");
