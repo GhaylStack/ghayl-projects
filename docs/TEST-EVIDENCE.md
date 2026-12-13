@@ -150,3 +150,11 @@ Used isolated Windows Release binaries, PostgreSQL 18.7, Valkey and RustFS with 
 Used pg_restore --exit-on-error with a fresh empty target and a separate object store. Compared deterministic row SHA-256 values for all 73 application and infrastructure tables, 968 rows including 209 audit entries. Manifest SHA-256 was 3437b7fc0ea259c19af29f4126cf6f370b477cdf2eb5ab2dca7139ba0ca5b575. All 1 object digests matched. Reapplied migrations and restarted with fresh Valkey. Owner read and digest passed again, both cross-tenant access attempts were denied. Stopping the restored database yielded 503 on readiness and 200 on liveness. The source snapshot was unchanged.
 
 For rollback, suspend writes and jobs. Preserve the failed state and reconcile subsequent writes before reopening. Restore the matching binaries, databases and object versions to a fresh environment and compare row digests, audit history and permission checks. Do not run destructive reverse SQL on operational data. An independent recovery host is still required.
+
+## Button contrast and focus at 1e96d29
+
+The default button inherited bright preset fills and a translucent focus ring. The shared component now limits background lightness and chroma while retaining the hue, uses white text and offsets the solid foreground outline by 3 px. This includes the admin signal alias.
+
+Both clients built with npm run build. Both lint processes exited 0. The existing Fast Refresh warnings remain (dashboard 12, admin 8). With production CSS and classes read from the actual Button component, a Chromium keyboard fixture used Tab and checked focus-visible with a solid 3 px outline and 3 px gap on a card. Covered 6 dashboard accents in both themes and 7 admin accents in both themes for the default and signal variants. All 40 states passed. Minimum computed text contrast 5.78 to 1, modeled at 1.05 hover brightness 5.35 to 1 and focus outline against card 15.67 to 1. This focused fixture complements connected browser evidence. It does not certify every screen, custom palette or assistive technology.
+
+The earlier populated reverse SQL returned a nonzero result. ScopedPortfolios.Down explicitly raises when scoped data would be lost. The recovery process reported that refusal separately from the successful fresh-target restoration. Use the paired recovery path.

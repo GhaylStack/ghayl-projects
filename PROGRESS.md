@@ -54,3 +54,7 @@ Unit writes now coordinate with organization grant and membership edits. Scoped 
 ## Paired recovery at da717dc
 
 73 tables and 1 private objects matched on the same host. See [rollback impact](docs/TEST-EVIDENCE.md). Next verify independent-host recovery and hosted checks at the final commit.
+
+## Primary button accessibility · 1e96d29
+
+Rebuilt both clients after the contrast correction. The focused 40-state Chromium check passed. [Evidence](docs/TEST-EVIDENCE.md)
