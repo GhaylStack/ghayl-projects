@@ -1,0 +1,23 @@
+# Ghayl Projects · 2026-12-13
+
+[Draft PR 2](https://github.com/GhaylStack/ghayl-projects/pull/2) targets `build/initial-foundation` at `7474f3c`. Only `codex/projects-release` receives implementation changes. The coordinator owns [scope PR 1](https://github.com/GhaylStack/ghayl-projects/pull/1). Its matrix was reviewed at `d5da2ce`. No merge, publication, visibility or billing changes.
+
+| Checkpoint | Change |
+| --- | --- |
+| 104cc10 | 2,995 files generated from the pinned local pack, product integration and initial handbook |
+| 31ac8bc | Unit-scoped portfolios, migration, replay and audit, dependencies, dates, milestones, reports, health and outcomes |
+| bd9183c | Keep the tenant lookup alive through request cancellation. Regression covered in Identity.Tests |
+| 1c97b52 | Live Chromium scenario, bilingual handbook, local Tajawal and license assets, access-revocation test |
+
+The owner selection `gpt-6.3-astra` / `medium` is recorded in product.json. The running session exposed no control or attestation for the exact model and effort. The implementation used a single agent.
+
+## Resume
+
+1. Fetch the candidate and use a fresh checkout of `codex/projects-release`. Follow [test evidence](docs/TEST-EVIDENCE.md) and run `python3 .github/scripts/check-product.py`.
+2. On a Docker builder with working verified Alpine 3.24 HTTPS, run `docker build --target valkey-alpine deploy/docker/maintenance` then `bash run-local.sh`. Check the migration exit status, API readiness, dashboard and admin. Confirm the image package pins still resolve. Keep verification enabled.
+3. Check `.\run-local.cmd -CheckOnly` and full startup on a clean Windows host with Docker Desktop Linux containers. Review the checklist before sending the candidate to the coordinator. The current draft target is outside the CI pull request trigger. Recheck immutable CI results when runner access is restored.
+4. Repeat a two-user unit review with membership changes and assess accessibility with a screen reader. Rehearse database and storage recovery together before production approval.
+
+## نقطة الاستئناف
+
+المسودة رقم 2 للمراجعة فقط. اجتاز الإصدار التجريبي محليًا 577 اختبار ‎.NET وثلاث حالات متصفح بمحاكاة الشبكة ومسارًا حيًا مستقلًا. راجع [الأدلة](docs/TEST-EVIDENCE.md) و[قائمة الإصدار](RELEASE-CHECKLIST.md). ابدأ بالأمر `python3 .github/scripts/check-product.py` ثم أعد بناء Valkey على جهاز Docker يثق باتصال مستودعات Alpine. أعد تجربة التشغيل الكامل على لينكس وويندوز وتحقق من نتائج CI للمراجعة نفسها قبل تسليم بوابات الإصدار للمنسق. لا يوجد دمج أو نشر. الإعداد المطلوب مثبت في ملف المنتج، وتعذر التحقق من نموذج الجلسة ومستوى الاستدلال الفعليين.
