@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using GhaylProjects.Framework.Core.Exceptions;
+using GhaylProjects.Modules.Identity.Contracts.Services;
 using GhaylProjects.Modules.Organizations.Contracts;
 using GhaylProjects.Modules.Projects.Contracts.Authorization;
 using GhaylProjects.Framework.Core.Context;
@@ -16,7 +18,8 @@ internal sealed class WorkspaceService(
     ProjectsDbContext db,
     IMultiTenantContextAccessor<AppTenantInfo> tenant,
     ICurrentUser user,
-    IOrganizationParticipants units)
+    IOrganizationParticipants units,
+    IUserProfileService profiles)
 {
     private readonly string? _tenantId = tenant.MultiTenantContext.TenantInfo?.Id;
 
@@ -41,6 +44,19 @@ internal sealed class WorkspaceService(
                 await units.HasScopeAsync(subject, unit.Value, permission, ct).ConfigureAwait(false));
     }
 
+    private async Task<bool> ActiveOwnerAsync(Guid member, Guid unit, CancellationToken ct)
+    {
+        if (!await units.IsActiveMemberAsync(member, unit, ct).ConfigureAwait(false)) return false;
+        try
+        {
+            return (await profiles.GetAsync(member.ToString(), ct).ConfigureAwait(false)).IsActive;
+        }
+        catch (NotFoundException)
+        {
+            return false;
+        }
+    }
+
     private Task<WorkspaceRow?> LoadAsync(Guid unit, CancellationToken ct) =>
         db.Workspaces.SingleOrDefaultAsync(row => row.TenantId == _tenantId && row.UnitId == unit, ct);
 
@@ -59,8 +75,21 @@ internal sealed class WorkspaceService(
         Guid? unit, string permission, string action, Guid? operation = null, Guid? member = null, object? request = null, CancellationToken ct = default)
     {
         var actor = ScopedActor();
-        if (actor is null || string.IsNullOrWhiteSpace(_tenantId) ||
-            !await AllowedAsync(unit, actor, permission, ct).ConfigureAwait(false)) return Results.Forbid();
+        if (actor is null || string.IsNullOrWhiteSpace(_tenantId)) return Results.Forbid();
+
+        // OrganizationWriter takes the exclusive side of this tenant lock. Check
+        // scoped grants and membership only after queued revocations have committed.
+        async Task<bool> LockAndAuthorizeAsync()
+        {
+            if (unit is null) return true;
+            await db.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock_shared(hashtextextended({_tenantId}, 4104))", ct).ConfigureAwait(false);
+            return await AllowedAsync(unit, actor, permission, ct).ConfigureAwait(false);
+        }
+
+        await using var transaction = unit.HasValue
+            ? await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false) : null;
+        if (!await LockAndAuthorizeAsync().ConfigureAwait(false)) return Results.Forbid();
         if (operation is not Guid operationId || operationId == Guid.Empty) return Results.UnprocessableEntity();
         var row = await LoadAsync(unit.GetValueOrDefault(), ct).ConfigureAwait(false);
         var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request)));
@@ -79,7 +108,7 @@ internal sealed class WorkspaceService(
         }
         if (await ReplayAsync().ConfigureAwait(false) is { } replay) return replay;
         if (member.HasValue && (unit is null ||
-            !await units.IsActiveMemberAsync(member.Value, unit.Value, ct).ConfigureAwait(false)))
+            !await ActiveOwnerAsync(member.Value, unit.Value, ct).ConfigureAwait(false)))
             return Results.UnprocessableEntity();
         if ((row?.Revision ?? 0) != revision) return Results.Conflict();
         var state = Decode(row);
@@ -114,14 +143,18 @@ internal sealed class WorkspaceService(
         try
         {
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            if (transaction is not null) await transaction.CommitAsync(ct).ConfigureAwait(false);
             return Results.Ok(new { row.Revision, data = state });
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException ||
+            ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            return await ReplayAsync().ConfigureAwait(false) ?? Results.Conflict();
-        }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
+            if (transaction is not null)
+                await transaction.RollbackAsync(ct).ConfigureAwait(false);
+            // A revocation can win the gap between rollback and the retry read.
+            await using var retry = unit.HasValue
+                ? await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false) : null;
+            if (!await LockAndAuthorizeAsync().ConfigureAwait(false)) return Results.Forbid();
             return await ReplayAsync().ConfigureAwait(false) ?? Results.Conflict();
         }
     }

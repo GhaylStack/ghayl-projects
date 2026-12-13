@@ -1,3 +1,4 @@
+using GhaylProjects.Modules.Identity.Contracts.Services;
 using GhaylProjects.Modules.Organizations.Contracts;
 using GhaylProjects.Framework.Core.Context;
 using Finbuckle.MultiTenant.Abstractions;
@@ -34,7 +35,8 @@ public sealed class IsolationTests
         await first.Database.EnsureCreatedAsync(ct);
         var user = Substitute.For<ICurrentUser>();
         var units = Substitute.For<IOrganizationParticipants>();
-        var service = new WorkspaceService(first, tenant, user, units);
+        var profiles = Substitute.For<IUserProfileService>();
+        var service = new WorkspaceService(first, tenant, user, units, profiles);
         var unauthorized = await service.ApplyAsync(0, (_, _) => true, null, "write", "edit", ct: ct);
         Assert.IsAssignableFrom<Microsoft.AspNetCore.Http.HttpResults.ForbidHttpResult>(unauthorized);
         user.IsAuthenticated().Returns(true);
@@ -48,7 +50,7 @@ public sealed class IsolationTests
 
         await using var second = new ProjectsDbContext(other, options, settings, environment);
         Assert.False(await second.Workspaces.AnyAsync(ct));
-        var wrong = new WorkspaceService(second, other, user, units);
+        var wrong = new WorkspaceService(second, other, user, units, profiles);
         Assert.IsAssignableFrom<Microsoft.AspNetCore.Http.HttpResults.ForbidHttpResult>(await wrong.ReadAsync(null, ct));
         Assert.IsAssignableFrom<Microsoft.AspNetCore.Http.HttpResults.ForbidHttpResult>(
             await wrong.ApplyAsync(0, (_, _) => true, null, "write", "edit", ct: ct));
@@ -63,7 +65,7 @@ public sealed class IsolationTests
         var old = await concurrent.Workspaces.SingleAsync(ct);
         var operation = Guid.NewGuid();
         await service.ApplyAsync(1, (_, _) => true, null, "write", "edit", operation, ct: ct);
-        var retry = new WorkspaceService(concurrent, tenant, user, units);
+        var retry = new WorkspaceService(concurrent, tenant, user, units, profiles);
         var replay = await retry.ApplyAsync(1, (_, _) => false, null, "write", "edit", operation, ct: ct);
         var value = Assert.IsAssignableFrom<IValueHttpResult>(replay).Value;
         Assert.Equal(2L, JsonSerializer.SerializeToElement(value, JsonSerializerOptions.Web).GetProperty("revision").GetInt64());
