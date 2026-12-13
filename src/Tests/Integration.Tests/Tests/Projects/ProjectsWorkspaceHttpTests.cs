@@ -57,6 +57,59 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
         foreign.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
     }
 
+    [Fact]
+    public async Task Unit_grants_replay_and_parallel_edits_are_scoped()
+    {
+        using var admin = await _auth.CreateRootAdminClientAsync();
+        var unit = await OrganizationScenario.UnitAsync(admin, await OrganizationScenario.TypeAsync(admin));
+        var scenario = new OrganizationScenario(_factory);
+        const string view = "Permissions.Projects.Workspace.View";
+        var (userId, email) = await scenario.CreateUserAsync(admin, view, "Permissions.Projects.Workspace.Update");
+        using var editor = await _auth.CreateAuthenticatedClientAsync(email, TestConstants.DefaultPassword);
+        var read = $"{Prefix}/workspace?unit={unit}";
+        var manage = $"{Prefix}/manage?unit={unit}";
+        var update = $"{Prefix}/update?unit={unit}";
+        (await editor.GetAsync(read)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var grant = await OrganizationScenario.PostIdAsync(admin, $"units/{unit}/grants",
+            new { id = unit, userId, permission = view, validFromUtc = DateTimeOffset.UtcNow.AddMinutes(-1) });
+        var command = new { revision = 0, action = "initiative", title = "الوصول", owner = "Team", operation = Guid.NewGuid() };
+        (await admin.PostAsJsonAsync(manage, command)).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync(manage, command)).EnsureSuccessStatusCode();
+        (await editor.PostAsJsonAsync(manage, command)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await editor.PostAsJsonAsync(update, new { revision = 1, action = "complete", id = Guid.NewGuid() }))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var snapshot = await editor.GetFromJsonAsync<JsonElement>(read);
+        snapshot.GetProperty("revision").GetInt64().ShouldBe(1L);
+        var goal = snapshot.GetProperty("data").GetProperty("initiatives")[0].GetProperty("id").GetGuid();
+        var project = new { revision = 1, action = "project", title = "Clinic", owner = "Team", parent = goal };
+        (await admin.PostAsJsonAsync(manage, new { project.revision, project.action, project.title, project.owner,
+            project.parent, member = Guid.NewGuid() })).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        var race = await Task.WhenAll(admin.PostAsJsonAsync(manage, project), admin.PostAsJsonAsync(manage, project));
+        race.Count(r => r.StatusCode == HttpStatusCode.OK).ShouldBe(1);
+        race.Count(r => r.StatusCode == HttpStatusCode.Conflict).ShouldBe(1);
+        var state = await admin.GetFromJsonAsync<JsonElement>(read);
+        var id = state.GetProperty("data").GetProperty("projects")[0].GetProperty("id").GetGuid();
+        foreach (var title in new[] { "Survey", "Approval" })
+        {
+            var revision = state.GetProperty("revision").GetInt64();
+            var result = await admin.PostAsJsonAsync(update, new { revision, action = "item", id, title, owner = "Alex", due = "2026-12-13" });
+            result.EnsureSuccessStatusCode();
+            state = await result.Content.ReadFromJsonAsync<JsonElement>();
+        }
+        var items = state.GetProperty("data").GetProperty("items");
+        var a = items[0].GetProperty("id").GetGuid();
+        var b = items[1].GetProperty("id").GetGuid();
+        (await admin.PostAsJsonAsync(update, new { revision = 4, action = "link", id = b, prerequisite = a })).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync(update, new { revision = 5, action = "link", id = a, prerequisite = b }))
+            .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await admin.PostAsJsonAsync(update, new { revision = 5, action = "complete", id = b }))
+            .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await admin.PostAsJsonAsync(update, new { revision = 5, action = "complete", id = a })).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync(update, new { revision = 6, action = "complete", id = b })).EnsureSuccessStatusCode();
+        (await admin.PostAsync($"/api/v1/organizations/units/{unit}/grants/{grant}/revoke", null)).EnsureSuccessStatusCode();
+        (await editor.GetAsync(read)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
     private async Task<HttpClient> CreateUserClientWithPermissionsAsync(string handlePrefix, params string[] permissions)
     {
         using var adminClient = await _auth.CreateRootAdminClientAsync();

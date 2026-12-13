@@ -1,5 +1,5 @@
-using Finbuckle.MultiTenant;
-using System.Security.Claims;
+using GhaylProjects.Modules.Organizations.Contracts;
+using GhaylProjects.Framework.Core.Context;
 using Finbuckle.MultiTenant.Abstractions;
 using GhaylProjects.Framework.Shared.Multitenancy;
 using GhaylProjects.Framework.Shared.Persistence;
@@ -26,40 +26,38 @@ public sealed class IsolationTests
         var options = new DbContextOptionsBuilder<ProjectsDbContext>().UseSqlite(connection).Options;
         var environment = Substitute.For<IHostEnvironment>();
         var settings = Options.Create(new DatabaseOptions());
-        var tenant = Substitute.For<IMultiTenantContextAccessor<AppTenantInfo>>();
-        tenant.MultiTenantContext.Returns(new MultiTenantContext<AppTenantInfo>(new AppTenantInfo("a", "a")));
-        var other = Substitute.For<IMultiTenantContextAccessor<AppTenantInfo>>();
-        other.MultiTenantContext.Returns(new MultiTenantContext<AppTenantInfo>(new AppTenantInfo("b", "b")));
+        var tenant = new StaticMultiTenantContextAccessor<AppTenantInfo>(new AppTenantInfo("a", "a"));
+        var other = new StaticMultiTenantContextAccessor<AppTenantInfo>(new AppTenantInfo("b", "b"));
 
         await using var first = new ProjectsDbContext(tenant, options, settings, environment);
         await first.Database.EnsureCreatedAsync(ct);
-        var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
-        var service = new WorkspaceService(first, tenant, http);
-        var unauthorized = await service.ApplyAsync(0, (_, _) => true, ct);
+        var user = Substitute.For<ICurrentUser>();
+        var units = Substitute.For<IOrganizationParticipants>();
+        var service = new WorkspaceService(first, tenant, user, units);
+        var unauthorized = await service.ApplyAsync(0, (_, _) => true, null, "write", "edit", ct: ct);
         Assert.IsAssignableFrom<Microsoft.AspNetCore.Http.HttpResults.ForbidHttpResult>(unauthorized);
-        http.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim("sub", "test"), new Claim("tenant", "a")], "test"));
-        await service.ApplyAsync(0, (_, _) => true, ct);
+        user.IsAuthenticated().Returns(true);
+        user.GetUserId().Returns(Guid.NewGuid());
+        user.GetTenant().Returns("a");
+        await service.ApplyAsync(0, (_, _) => true, null, "write", "edit", ct: ct);
         Assert.Equal(1L, (await first.Workspaces.SingleAsync(ct)).Revision);
 
         await using var second = new ProjectsDbContext(other, options, settings, environment);
         Assert.False(await second.Workspaces.AnyAsync(ct));
-        var wrong = new WorkspaceService(second, other, http);
-        Assert.IsAssignableFrom<Microsoft.AspNetCore.Http.HttpResults.ForbidHttpResult>(await wrong.ReadAsync(ct));
+        var wrong = new WorkspaceService(second, other, user, units);
+        Assert.IsAssignableFrom<Microsoft.AspNetCore.Http.HttpResults.ForbidHttpResult>(await wrong.ReadAsync(null, ct));
         Assert.IsAssignableFrom<Microsoft.AspNetCore.Http.HttpResults.ForbidHttpResult>(
-            await wrong.ApplyAsync(0, (_, _) => true, ct));
+            await wrong.ApplyAsync(0, (_, _) => true, null, "write", "edit", ct: ct));
         Assert.False(await second.Workspaces.AnyAsync(ct));
-        var original = http.HttpContext.User;
-        http.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim("sub", "test"), new Claim("tenant", "b")], "test"));
-        var stale = await wrong.ApplyAsync(1, (_, _) => true, ct);
+        user.GetTenant().Returns("b");
+        var stale = await wrong.ApplyAsync(1, (_, _) => true, null, "write", "edit", ct: ct);
         Assert.Equal(409, Assert.IsAssignableFrom<IStatusCodeHttpResult>(stale).StatusCode);
         Assert.False(await second.Workspaces.AnyAsync(ct));
 
-        http.HttpContext.User = original;
+        user.GetTenant().Returns("a");
         await using var concurrent = new ProjectsDbContext(tenant, options, settings, environment);
         var old = await concurrent.Workspaces.SingleAsync(ct);
-        await service.ApplyAsync(1, (_, _) => true, ct);
+        await service.ApplyAsync(1, (_, _) => true, null, "write", "edit", ct: ct);
         old.Revision++;
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => concurrent.SaveChangesAsync(ct));
     }

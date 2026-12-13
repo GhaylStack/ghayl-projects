@@ -1,3 +1,4 @@
+using GhaylProjects.Modules.Organizations.Contracts;
 using Asp.Versioning;
 using GhaylProjects.Framework.Persistence;
 using GhaylProjects.Framework.Shared.Constants;
@@ -27,6 +28,7 @@ public sealed class ProjectsModule : IModule
         builder.Services.AddHeroDbContext<ProjectsDbContext>();
         builder.Services.AddScoped<IDbInitializer, ProjectsDbInitializer>();
         builder.Services.AddScoped<WorkspaceService>();
+        builder.Services.AddSingleton<IOrganizationScopePermissions, ProjectScopes>();
     }
 
     public void ConfigureMiddleware(IApplicationBuilder app)
@@ -41,13 +43,22 @@ public sealed class ProjectsModule : IModule
         var group = endpoints.MapGroup("api/v{version:apiVersion}/projects")
             .WithTags("Projects").WithApiVersionSet(versions).RequireAuthorization();
 
-        group.MapGet("/workspace", (WorkspaceService service, CancellationToken ct) => service.ReadAsync(ct))
+        group.MapGet("/units", (IOrganizationParticipants units, CancellationToken ct) =>
+            units.ListActiveUnitsAsync(ProjectsPermissions.View, ct))
+            .WithName("GetProjectsUnits").RequirePermission(ProjectsPermissions.View);
+        group.MapGet("/workspace", (Guid? unit, WorkspaceService service, CancellationToken ct) => service.ReadAsync(unit, ct))
             .WithName("GetProjectsWorkspace").RequirePermission(ProjectsPermissions.View);
-        group.MapPost("/manage", (ManageWorkspace command, WorkspaceService service, CancellationToken ct) =>
-            service.ApplyAsync(command.Revision, (state, actor) => state.Manage(command, actor), ct))
+        group.MapPost("/manage", (ManageWorkspace command, Guid? unit, WorkspaceService service, CancellationToken ct) =>
+            service.ApplyAsync(command.Revision, (state, actor) => state.Manage(command, actor), unit, ProjectsPermissions.Manage, command.Action, command.Operation, command.Member, command, ct))
             .WithName("ManageProjectsWorkspace").RequirePermission(ProjectsPermissions.View, ProjectsPermissions.Manage);
-        group.MapPost("/update", (UpdateWorkspace command, WorkspaceService service, CancellationToken ct) =>
-            service.ApplyAsync(command.Revision, (state, actor) => state.Update(command, actor), ct))
+        group.MapPost("/update", (UpdateWorkspace command, Guid? unit, WorkspaceService service, CancellationToken ct) =>
+            service.ApplyAsync(command.Revision, (state, actor) => state.Update(command, actor), unit, ProjectsPermissions.Update, command.Action, command.Operation, command.Member, command, ct))
             .WithName("UpdateProjectsWorkspace").RequirePermission(ProjectsPermissions.View, ProjectsPermissions.Update);
     }
+}
+
+internal sealed class ProjectScopes : IOrganizationScopePermissions
+{
+    public IReadOnlyCollection<string> Permissions { get; } =
+        [ProjectsPermissions.View, ProjectsPermissions.Manage, ProjectsPermissions.Update];
 }

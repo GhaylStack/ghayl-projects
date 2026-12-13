@@ -29,6 +29,9 @@ for host in ("Api", "DbMigrator", "Migrations.PostgreSQL"):
         if not lines:
             raise ValueError(f"No module registration in {path}")
         for line in lines:
+            # Projects has direct endpoints and no Mediator messages. Keep module discovery.
+            if path.name == "Program.cs" and "typeof(GhaylProjects.Modules.Catalog." in line:
+                continue
             insert(path, line, line.replace("Catalog", module))
 
 sln = Path("src") / f"{app}.slnx"

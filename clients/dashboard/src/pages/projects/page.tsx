@@ -5,7 +5,7 @@ import { useAuth } from "@/auth/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError } from "@/lib/api-client";
-import { readWorkspace, saveWorkspace, type Edit } from "@/api/projects";
+import { readUnits, readWorkspace, saveWorkspace, type Edit, type Item } from "@/api/projects";
 
 const panel = "min-w-0 space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4";
 const choice = "block min-h-9 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-card)] px-2";
@@ -17,34 +17,59 @@ export function ProjectsPage() {
   const { t } = useTranslation("projects");
   if (!permissionsHydrated || !user) return <p role="status">{t("loading")}</p>;
   if (!user.permissions.includes("Permissions.Projects.Workspace.View")) return <p role="alert">{t("denied")}</p>;
-  return <Workspace key={JSON.stringify([user.tenant, user.id])} subject={[user.tenant ?? "", user.id]} permissions={user.permissions} />;
+  return <Portfolio key={JSON.stringify([user.tenant, user.id])} subject={[user.tenant ?? "", user.id]} permissions={user.permissions} />;
 }
 
-function Workspace({ subject, permissions }: { subject: string[]; permissions: string[] }) {
+type Access = { subject: string[]; permissions: string[] };
+const filters = ["all", "blocked", "late", "active", "milestone"] as const;
+type Filter = typeof filters[number];
+
+function Portfolio({ subject, permissions }: Access) {
+  const { t, i18n } = useTranslation("projects");
+  const [unit, switchUnit] = useState("");
+  const units = useQuery({ queryKey: ["project-units", ...subject], queryFn: readUnits, retry: false, gcTime: 0 });
+  return <main className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
+    <h1 className="text-2xl font-semibold">{t("heading")}</h1>
+    <label>{t("scope")}<select className={choice} value={unit} onChange={e => switchUnit(e.target.value)}>
+      <option value="">{t("shared")}</option>
+      {units.data?.map(u => <option key={u.id} value={u.id}>{i18n.language.startsWith("ar") && u.arabicName || u.name}</option>)}
+    </select></label>
+    {units.isError && <p role="alert">{t("loadFailed")} <Button onClick={() => void units.refetch()}>{t("retry")}</Button></p>}
+    <Workspace key={unit} unit={unit} permissions={permissions} subject={subject} />
+  </main>;
+}
+
+function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
   const { t, i18n } = useTranslation("projects");
   const canManage = permissions.includes("Permissions.Projects.Workspace.Manage");
   const cache = useQueryClient();
-  const queryKey = ["projects", ...subject];
-  const query = useQuery({ queryKey, queryFn: readWorkspace, retry: false, refetchOnWindowFocus: false });
+  const queryKey = ["projects", ...subject, unit];
+  const query = useQuery({ queryKey, queryFn: () => readWorkspace(unit), retry: false, gcTime: 0 });
   const save = useMutation({
-    mutationFn: saveWorkspace,
+    mutationFn: (change: { revision: number; edit: Edit; operation: string }) => saveWorkspace({ unit, ...change }),
     onSuccess: result => cache.setQueryData(queryKey, result),
   });
   const [selection, select] = useState("");
-  const [filter, setFilter] = useState<"all" | "blocked" | "late">("all");
+  const preference = JSON.stringify(queryKey);
+  const [filter, setFilter] = useState<Filter>(() => filters.find(k => k === localStorage.getItem(preference)) ?? "all");
+  const [remembered, remember] = useState(false);
+  const [editing, edit] = useState("");
+  const [search, find] = useState("");
   const canUpdate = permissions.includes("Permissions.Projects.Workspace.Update");
   if (query.isError) return <div role="alert">{t("loadFailed")} <Button onClick={() => void query.refetch()}>{t("retry")}</Button></div>;
   if (!query.data) return <p role="status">{t("loading")}</p>;
   const { data, revision } = query.data;
-  const blocked = save.isPending || query.isFetching;
+  const blocked = save.isPending || query.isFetching || save.isError;
   const submit = (build: (form: FormData) => Edit) => (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
-    save.mutate({ revision, edit: build(new FormData(form)) }, { onSuccess: () => form.reset() });
+    save.mutate({ operation: crypto.randomUUID(), revision, edit: build(new FormData(form)) }, { onSuccess: () => form.reset() });
   };
   const feedback = save.isError ? (
     <div className={panel} role="alert">
       {save.error instanceof ApiRequestError && save.error.status === 409 ? t("conflict") : t("unsaved")}
+      {save.variables && !(save.error instanceof ApiRequestError) &&
+        <Button onClick={() => save.mutate(save.variables)}>{t("retry")}</Button>}
       <Button variant="outline" onClick={() => { save.reset(); void query.refetch(); }}>{t("reload")}</Button>
     </div>
   ) : <p role="status">{save.isPending ? t("saving") : save.isSuccess ? t("saved") : ""}</p>;
@@ -53,69 +78,159 @@ function Workspace({ subject, permissions }: { subject: string[]; permissions: s
   const initiative = data.initiatives.find(i => i.id === project?.initiativeId);
   const items = data.items.filter(item => item.projectId === project?.id);
   const notes = data.notes.filter(note => note.projectId === project?.id).reverse();
-  const byId = new Map(items.map(item => [item.id, item]));
+  const byId = new Map(data.items.map(item => [item.id, item]));
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Muscat" }).format(new Date());
   const isLate = (item: typeof items[number]) => !item.done && item.due < today;
   const isBlocked = (item: typeof items[number]) => !!item.prerequisite && !byId.get(item.prerequisite)?.done;
-  const visible = items.filter(item => filter === "all" || (filter === "late" ? isLate(item) : isBlocked(item)));
+  const matches = (item: Item, key: Filter) => key === "all" || (key === "late" ? isLate(item) :
+    key === "blocked" ? isBlocked(item) : item[key]);
+  const visible = items.filter(item => matches(item, filter) &&
+    [item.title, item.owner, item.phase].some(v => v?.toLowerCase().includes(search.trim().toLowerCase())));
+  const scheduled = [...visible].sort((a, b) => a.due.localeCompare(b.due));
+  const download = async () => {
+    const fresh = await query.refetch();
+    if (!fresh.isSuccess || fresh.data.revision !== revision) return;
+
+    const file = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), revision, initiative, project, items: visible, notes, measurements: data.measurements?.filter(m => m.initiativeId === initiative?.id) }, null, 2)], { type: "application/json" });
+    const anchor = document.createElement("a");
+    anchor.href = URL.createObjectURL(file);
+    anchor.download = "ghayl-projects.json";
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
+  };
   const scope = new Set(data.projects.filter(p => p.initiativeId === initiative?.id).map(p => p.id));
   const aggregate = data.items.filter(item => scope.has(item.projectId));
-  const progress = (rows: typeof items) => rows.length ? <bdi>{rows.filter(i => i.done).length}/{rows.length}</bdi> : t("none");
+  const progress = (rows: Item[]) => {
+    const done = rows.filter(i => i.done).length;
+    return rows.length ? <bdi>{done}/{rows.length} ({Math.round(100 * done / rows.length)}%)</bdi> : t("none");
+  };
+  const variance = (item: Item) => item.baseline && item.baseline !== item.due &&
+    <> · {t("baseline")} <bdi>{item.baseline}</bdi> · {t("variance")} <bdi>{(Date.parse(item.due) - Date.parse(item.baseline)) / 86400000}</bdi></>;
+  const member = (id?: string) => unit && <label>{t("member")}<Input name="member" dir="ltr" defaultValue={id} pattern="[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}" /></label>;
   const title = <label>{t("name")}<Input required name="title" maxLength={140} dir="auto" /></label>;
   const owner = <label>{t("owner")}<Input required name="owner" maxLength={140} dir="auto" /></label>;
   const add = <Button disabled={blocked}>{t("add")}</Button>;
 
-  return <main className="space-y-4 text-sm">
-    <h1 className="text-2xl font-semibold">{t("heading")}</h1>
+  return <div className="space-y-4">
     {feedback}
     {canManage && <details className={panel} open={!data.projects.length}>
       <summary className="cursor-pointer font-semibold">{t("structure")}</summary>
       <h2>{t("initiative")}</h2>
-      <form className={layout} onSubmit={submit(f => ({ route: "manage", action: "initiative", title: field(f, "title"), owner: field(f, "owner") }))}>
-        {title}{owner}{add}
+      <form className={layout} onSubmit={submit(f => ({ route: "manage", action: "initiative", objective: field(f, "objective"), member: field(f, "member") || undefined, title: field(f, "title"), owner: field(f, "owner") }))}>
+        {title}<label>{t("objective")}<Input name="objective" required maxLength={140} dir="auto" /></label>{owner}{member()}{add}
       </form>
       {!!data.initiatives.length && <form className={layout} onSubmit={submit(f => ({
-        route: "manage", action: "project", parent: field(f, "parent"), title: field(f, "title"), owner: field(f, "owner"),
+        route: "manage", action: "project", member: field(f, "member") || undefined, parent: field(f, "parent"), title: field(f, "title"), owner: field(f, "owner"),
       }))}>
         <label>{t("initiative")}<select className={choice} name="parent">
           {data.initiatives.map(i => <option key={i.id} value={i.id}>{i.title} · {i.owner}</option>)}
         </select></label>
-        <label>{t("project")}<Input required name="title" maxLength={140} dir="auto" /></label>{owner}{add}
+        <label>{t("project")}<Input required name="title" maxLength={140} dir="auto" /></label>{owner}{member()}{add}
       </form>}
     </details>}
     {!project ? <p>{t("empty")}</p> : <>
       <section className={panel}>
-        <label>{t("project")}<select className={choice} value={project.id} onChange={e => { select(e.target.value); setFilter("all"); }}>
+        <label>{t("project")}<select className={choice} value={project.id} onChange={e => { select(e.target.value); find(""); edit(""); }}>
           {data.projects.map(p => <option value={p.id} key={p.id}>{p.title} · {p.owner}</option>)}
         </select></label>
-        <p>{t("initiative")} · <bdi>{initiative?.title} — {initiative?.owner}</bdi> · {t("done")} {progress(aggregate)}</p>
+        {project.member && <p><bdi>{project.member}</bdi></p>}
+        <p>{t("initiative")} · <bdi>{initiative?.title} — {initiative?.objective} · {initiative?.owner} {initiative?.member}</bdi> · {t("done")} {progress(aggregate)}
+          {" · "}{t("blocked")} {aggregate.filter(isBlocked).length} · {t("late")} {aggregate.filter(isLate).length}</p>
+        <details>
+          <summary className="cursor-pointer font-semibold">{t("report")}</summary>
+          {data.projects.filter(p => scope.has(p.id)).map(p => {
+            const rows = aggregate.filter(i => i.projectId === p.id);
+            const latest = data.notes.findLast(n => n.projectId === p.id);
+            return <div key={p.id} className="flex flex-wrap items-center gap-2 py-2">
+              <bdi>{p.title} · {p.owner}</bdi>{progress(rows)}{latest ? t(latest.health) : t("unreported")}
+              {(["blocked", "late"] as const).map(k => <Button key={k} variant="outline" onClick={() => {
+                select(p.id); setFilter(k); find(""); edit("");
+              }}>{t(k)} {rows.filter(i => matches(i, k)).length}</Button>)}
+            </div>;
+          })}
+        </details>
+        <details>
+          <summary className="cursor-pointer font-semibold">{t("measure")}</summary>
+          {data.measurements?.filter(m => m.initiativeId === initiative?.id).map((m, i) =>
+            <p key={i}><bdi>{m.title} ({m.unit})</bdi> · {t("baseline")} {m.baseline} · {t("current")} {m.current}
+              {" · "}{t("target")} {m.target} · <bdi>{m.observed}</bdi></p>)}
+          {canManage && initiative && <form key={initiative.id} className={layout} onSubmit={submit(f => ({
+            route: "manage", action: "measure", parent: initiative.id, title: field(f, "title"), owner: field(f, "unit"),
+            baseline: Number(field(f, "baseline")), current: Number(field(f, "current")), target: Number(field(f, "target")),
+            observed: field(f, "observed"),
+          }))}>
+            <label>{t("indicator")}<Input name="title" required maxLength={140} /></label>
+            <label>{t("unit")}<Input name="unit" required maxLength={140} /></label>
+            {(["baseline", "current", "target"] as const).map(k => <label key={k}>{t(k)}<Input type="number" step="any" name={k} required /></label>)}
+            <label>{t("observed")}<Input type="date" name="observed" dir="ltr" max={today} required /></label>{add}
+          </form>}
+        </details>
+        <label>{t("search")}<Input type="search" dir="auto" value={search} onChange={e => find(e.target.value)} /></label>
         <div className="flex flex-wrap gap-2">
-          {(["all", "blocked", "late"] as const).map(key => <Button key={key} variant={key === filter ? "default" : "outline"}
-            aria-pressed={filter === key} onClick={() => setFilter(key)}>
-            {t(key)} {key === "all" ? progress(items) : items.filter(key === "late" ? isLate : isBlocked).length}
+          {filters.map(key => <Button key={key} variant={key === filter ? "default" : "outline"}
+            aria-pressed={filter === key} onClick={() => { setFilter(key); remember(false); }}>
+            {t(key)} {key === "all" ? progress(items) : items.filter(i => matches(i, key)).length}
           </Button>)}
+          <Button variant="outline" onClick={() => { localStorage.setItem(preference, filter); remember(true); }}>{t("remember")}</Button>
+          {remembered && <span role="status">{t("remembered")}</span>}
+          <Button variant="outline" disabled={query.isFetching} onClick={() => void download()}>{t("export")}</Button>
         </div>
+        <details>
+          <summary className="cursor-pointer font-semibold">{t("timeline")}</summary>
+          <ol className="border-s-2 ps-3">
+            {scheduled.map(i => <li key={i.id} className="py-2">
+              <a href={"#task-" + i.id} className="underline"><bdi>{i.due}</bdi> · {i.milestone && t("milestone")} <bdi>{i.title}</bdi></a>
+              {variance(i)}
+              {i.prerequisite && <button className="ms-2 underline" onClick={() => {
+                const prior = byId.get(i.prerequisite ?? "");
+                if (!prior) return;
+                select(prior.projectId); setFilter("all"); find(""); edit("");
+                requestAnimationFrame(() => document.getElementById("task-" + prior.id)?.focus());
+              }}>{t("dependency")} · <bdi>{byId.get(i.prerequisite)?.title}</bdi></button>}
+            </li>)}
+          </ol>
+        </details>
         {canUpdate && <form key={project.id} className={layout} onSubmit={submit(f => ({
-          route: "update", action: "item", id: project.id, title: field(f, "title"), owner: field(f, "owner"), due: field(f, "due"),
+          route: "update", action: "item", id: project.id, phase: field(f, "phase") || undefined, start: field(f, "start") || undefined, member: field(f, "member") || undefined, milestone: f.has("milestone"), title: field(f, "title"), owner: field(f, "owner"), due: field(f, "due"),
         }))}>
           <label>{t("work")}<Input required name="title" maxLength={140} dir="auto" /></label>{owner}
-          <label>{t("due")}<Input type="date" name="due" dir="ltr" required /></label>{add}
+          <label>{t("due")}<Input type="date" name="due" dir="ltr" required /></label>
+          {member()}<label>{t("from")}<Input name="start" type="date" dir="ltr" /></label>
+          <label>{t("phase")}<Input name="phase" maxLength={140} dir="auto" /></label>
+          <label><input type="checkbox" name="milestone" /> {t("milestone")}</label>{add}
         </form>}
         {!visible.length && <p>{t("noMatch")}</p>}
         {visible.map(item => {
           const dependency = byId.get(item.prerequisite ?? "");
-          return <article key={item.id} className={panel}>
-            <h3 className="font-semibold"><bdi>{item.title}</bdi> · <bdi>{item.owner}</bdi></h3>
-            <p><bdi>{new Date(item.due + "T00:00:00Z").toLocaleDateString(i18n.language, { timeZone: "UTC" })}</bdi>
-              {" · "}{item.done ? t("done") : isLate(item) ? t("late") : t("open")}</p>
-            {dependency && <p>{isBlocked(item) ? t("blocked") : t("dependency")} · <bdi>{dependency.title} — {dependency.owner}</bdi></p>}
+          return <article tabIndex={-1} id={"task-" + item.id} key={item.id} className={panel}>
+            <h3 className="font-semibold">{item.milestone && t("milestone")} <bdi>{item.phase}</bdi> <bdi>{item.title}</bdi> · <bdi>{item.owner} {item.member}</bdi></h3>
+            <p>{item.start && <><bdi>{item.start}</bdi> – </>}<bdi>{new Date(item.due + "T00:00:00Z").toLocaleDateString(i18n.language, { timeZone: "UTC" })}</bdi>
+              {" · "}{item.done ? t("done") : item.active ? t("active") : t("open")} {isLate(item) && t("late")}{variance(item)}</p>
+            {dependency && <p>{isBlocked(item) ? t("blocked") : t("dependency")} · <button className="underline" onClick={() => {
+              select(dependency.projectId); setFilter("all"); find(""); edit("");
+              requestAnimationFrame(() => document.getElementById("task-" + dependency.id)?.focus());
+            }}><bdi>{dependency.title} — {dependency.owner}</bdi></button></p>}
             {canUpdate && !item.done && <div className={layout}>
-              <label>{t("dependency")}<select className={choice} disabled={blocked} value={item.prerequisite ?? ""}
-                onChange={e => save.mutate({ revision, edit: { route: "update", action: "link", id: item.id, prerequisite: e.target.value || null } })}>
+              {!item.active && <Button disabled={blocked || isBlocked(item)} variant="outline" onClick={() =>
+                save.mutate({ operation: crypto.randomUUID(), revision, edit: { route: "update", action: "start", id: item.id } })}>{t("start")}</Button>}
+              <Button variant="outline" aria-expanded={editing === item.id} onClick={() => edit(editing === item.id ? "" : item.id)}>{t("revise")}</Button>
+              {editing === item.id && <><label>{t("dependency")}<select className={choice} disabled={blocked} value={item.prerequisite ?? ""}
+                onChange={e => save.mutate({ operation: crypto.randomUUID(), revision, edit: { route: "update", action: "link", id: item.id, prerequisite: e.target.value || null } })}>
                 <option value="">{t("independent")}</option>
-                {items.filter(i => i.id !== item.id).map(i => <option key={i.id} value={i.id}>{i.title}</option>)}
+                {data.items.filter(i => i.id !== item.id).map(i => <option key={i.id} value={i.id}>{data.projects.find(p => p.id === i.projectId)?.title} · {i.title} · {i.owner}</option>)}
               </select></label>
-              <Button disabled={blocked || isBlocked(item)} onClick={() => save.mutate({ revision, edit: { route: "update", action: "complete", id: item.id } })}>{t("complete")}</Button>
+              <form key={revision} className="col-span-full grid gap-2 sm:grid-cols-2" onSubmit={submit(f => ({
+                route: "update", action: "revise", id: item.id, title: field(f, "title"), owner: field(f, "owner"),
+                due: field(f, "due"), phase: field(f, "phase") || undefined, start: field(f, "start") || undefined, member: field(f, "member") || undefined,
+              }))}>
+                <label>{t("work")}<Input name="title" defaultValue={item.title} required maxLength={140} /></label>
+                <label>{t("owner")}<Input name="owner" defaultValue={item.owner} required maxLength={140} /></label>
+                {member(item.member)}<label>{t("from")}<Input name="start" type="date" dir="ltr" defaultValue={item.start ?? ""} /></label>
+                <label>{t("phase")}<Input name="phase" defaultValue={item.phase} maxLength={140} /></label>
+                <label>{t("due")}<Input name="due" type="date" dir="ltr" defaultValue={item.due} required /></label>
+                <Button disabled={blocked}>{t("save")}</Button>
+              </form></>}
+              <Button disabled={blocked || isBlocked(item)} onClick={() => save.mutate({ operation: crypto.randomUUID(), revision, edit: { route: "update", action: "complete", id: item.id } })}>{t("complete")}</Button>
             </div>}
           </article>;
         })}
@@ -123,17 +238,20 @@ function Workspace({ subject, permissions }: { subject: string[]; permissions: s
       <section className={panel}>
         <h2 className="font-semibold">{t("health")} · {notes[0] ? t(notes[0].health) : t("unreported")}</h2>
         {canManage && <form key={project.id} className={layout} onSubmit={submit(f => ({
-          route: "manage", action: "health", parent: project.id, owner: field(f, "health"), title: field(f, "note"),
+          route: "manage", action: "health", parent: project.id, owner: field(f, "health"), title: field(f, "note"), next: field(f, "next"), riskOwner: field(f, "riskOwner"), review: field(f, "review"),
         }))}>
           <label>{t("health")}<select className={choice} name="health">
             <option value="onTrack">{t("onTrack")}</option><option value="atRisk">{t("atRisk")}</option>
           </select></label>
-          <label>{t("note")}<Input required name="note" maxLength={140} dir="auto" /></label>{add}
+          <label>{t("note")}<Input required name="note" maxLength={140} dir="auto" /></label>
+          <label>{t("lead")}<Input required name="riskOwner" maxLength={140} dir="auto" /></label>
+          <label>{t("review")}<Input required name="review" type="date" dir="ltr" /></label>
+          <label>{t("next")}<Input required name="next" maxLength={140} dir="auto" /></label>{add}
         </form>}
         {notes.map((note, index) => <p key={notes.length - index} className="break-words">
-          {t(note.health)} · <bdi>{note.note}</bdi> · <bdi>{note.author}</bdi> · {new Date(note.recorded).toLocaleString(i18n.language)}
+          {t(note.health)} · <bdi>{note.note}</bdi> · <bdi>{note.next}</bdi> · <bdi>{note.riskOwner} {note.review}</bdi> · <bdi>{note.author}</bdi> · {new Date(note.recorded).toLocaleString(i18n.language)}
         </p>)}
       </section>
     </>}
-  </main>;
+  </div>;
 }

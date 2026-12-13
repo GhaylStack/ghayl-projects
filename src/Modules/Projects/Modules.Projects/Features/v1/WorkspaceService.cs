@@ -1,6 +1,8 @@
-using System.Security.Claims;
+using System.Security.Cryptography;
+using GhaylProjects.Modules.Organizations.Contracts;
+using GhaylProjects.Modules.Projects.Contracts.Authorization;
+using GhaylProjects.Framework.Core.Context;
 using System.Text.Json;
-using GhaylProjects.Framework.Shared.Constants;
 using Finbuckle.MultiTenant.Abstractions;
 using GhaylProjects.Framework.Shared.Multitenancy;
 using GhaylProjects.Modules.Projects.Data;
@@ -13,50 +15,94 @@ namespace GhaylProjects.Modules.Projects.Features.v1;
 internal sealed class WorkspaceService(
     ProjectsDbContext db,
     IMultiTenantContextAccessor<AppTenantInfo> tenant,
-    IHttpContextAccessor http)
+    ICurrentUser user,
+    IOrganizationParticipants units)
 {
     private readonly string? _tenantId = tenant.MultiTenantContext.TenantInfo?.Id;
 
     private string? ScopedActor()
     {
-        var user = http.HttpContext?.User;
-        if (user?.Identity?.IsAuthenticated != true || string.IsNullOrWhiteSpace(_tenantId) ||
+        if (!user.IsAuthenticated() || string.IsNullOrWhiteSpace(_tenantId) ||
             !string.Equals(_tenantId, db.TenantInfo?.Id, StringComparison.Ordinal) ||
-            !string.Equals(_tenantId, user.FindFirst(ClaimConstants.Tenant)?.Value, StringComparison.Ordinal))
+            !string.Equals(_tenantId, user.GetTenant(), StringComparison.Ordinal))
             return null;
-        var actor = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value;
-        return string.IsNullOrWhiteSpace(actor) ? null : actor;
+        var actor = user.GetUserId();
+        return actor == Guid.Empty ? null : actor.ToString();
     }
 
-    private Task<WorkspaceRow?> LoadAsync(CancellationToken ct) =>
-        db.Workspaces.SingleOrDefaultAsync(row => row.TenantId == _tenantId, ct);
+    private async Task<bool> AllowedAsync(Guid? unit, string actor, string permission, CancellationToken ct)
+    {
+        // No unit denotes the original, explicitly shared tenant portfolio.
+        if (unit is null) return true;
+        if (unit == Guid.Empty || !Guid.TryParse(actor, out var subject)) return false;
+        return await units.IsActiveUnitAsync(unit.Value, ct).ConfigureAwait(false) &&
+            await units.HasScopeAsync(subject, unit.Value, ProjectsPermissions.View, ct).ConfigureAwait(false) &&
+            (permission == ProjectsPermissions.View ||
+                await units.HasScopeAsync(subject, unit.Value, permission, ct).ConfigureAwait(false));
+    }
+
+    private Task<WorkspaceRow?> LoadAsync(Guid unit, CancellationToken ct) =>
+        db.Workspaces.SingleOrDefaultAsync(row => row.TenantId == _tenantId && row.UnitId == unit, ct);
 
     private static Workspace Decode(WorkspaceRow? row) => row is null
         ? new Workspace()
         : JsonSerializer.Deserialize<Workspace>(row.Payload) ?? throw new JsonException();
 
-    internal async Task<IResult> ReadAsync(CancellationToken ct)
+    internal async Task<IResult> ReadAsync(Guid? unit, CancellationToken ct)
     {
-        if (ScopedActor() is null) return Results.Forbid();
-        var row = await LoadAsync(ct).ConfigureAwait(false);
+        if (ScopedActor() is not { } actor || !await AllowedAsync(unit, actor, ProjectsPermissions.View, ct).ConfigureAwait(false)) return Results.Forbid();
+        var row = await LoadAsync(unit.GetValueOrDefault(), ct).ConfigureAwait(false);
         return Results.Ok(new { revision = row?.Revision ?? 0, data = Decode(row) });
     }
 
-    internal async Task<IResult> ApplyAsync(long revision, Func<Workspace, string, bool> edit, CancellationToken ct)
+    internal async Task<IResult> ApplyAsync(long revision, Func<Workspace, string, bool> edit,
+        Guid? unit, string permission, string action, Guid? operation = null, Guid? member = null, object? request = null, CancellationToken ct = default)
     {
         var actor = ScopedActor();
-        if (actor is null || string.IsNullOrWhiteSpace(_tenantId)) return Results.Forbid();
-        var row = await LoadAsync(ct).ConfigureAwait(false);
+        if (actor is null || string.IsNullOrWhiteSpace(_tenantId) ||
+            !await AllowedAsync(unit, actor, permission, ct).ConfigureAwait(false)) return Results.Forbid();
+        var row = await LoadAsync(unit.GetValueOrDefault(), ct).ConfigureAwait(false);
+        if (operation == Guid.Empty) return Results.UnprocessableEntity();
+        var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request)));
+        if (operation.HasValue)
+        {
+            var previous = await db.Changes.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == _tenantId &&
+                x.UnitId == unit.GetValueOrDefault() && x.Operation == operation.Value, ct).ConfigureAwait(false);
+            if (previous is not null)
+                return previous.Actor == actor && previous.Action == action && previous.Fingerprint == fingerprint && row is not null
+                    ? Results.Ok(new { row.Revision, data = Decode(row) }) : Results.Conflict();
+        }
+        if (member.HasValue && (unit is null ||
+            !await units.IsActiveMemberAsync(member.Value, unit.Value, ct).ConfigureAwait(false)))
+            return Results.UnprocessableEntity();
         if ((row?.Revision ?? 0) != revision) return Results.Conflict();
         var state = Decode(row);
+        var target = (request as UpdateWorkspace)?.Id;
+        var before = state.Items.Find(x => x.Id == target);
         if (!edit(state, actor)) return Results.UnprocessableEntity();
+        object? after = action switch
+        {
+            "initiative" => state.Initiatives[^1],
+            "project" => state.Projects[^1],
+            "health" => state.Notes[^1],
+            "measure" => state.Measurements[^1],
+            "item" => state.Items[^1],
+            _ => state.Items.Find(x => x.Id == target)
+        };
         var payload = JsonSerializer.Serialize(state);
         if (payload.Length > 4_000_000) return Results.UnprocessableEntity();
         if (row is null)
         {
-            row = new WorkspaceRow { TenantId = _tenantId, Payload = payload };
+            row = new WorkspaceRow { TenantId = _tenantId, UnitId = unit.GetValueOrDefault(), Payload = payload };
             db.Workspaces.Add(row);
         }
+        db.Changes.Add(new WorkspaceChange
+        {
+            TenantId = _tenantId, UnitId = unit.GetValueOrDefault(), Revision = revision + 1,
+            Operation = operation ?? Guid.NewGuid(), Actor = actor, Action = action, Recorded = DateTimeOffset.UtcNow,
+            Fingerprint = fingerprint, Previous = before is null ? null : JsonSerializer.Serialize(before),
+            Result = JsonSerializer.Serialize(after)
+        });
         row.Payload = payload;
         row.Revision++;
         try
