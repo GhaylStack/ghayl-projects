@@ -32,3 +32,6 @@
 - [x] [Same-instance recovery](docs/TEST-EVIDENCE.md#capacity-and-database-recovery) at the 1,500-task cap with denial, audit digests, rejection of overflow and next write.
 - [x] [6ed4803 authorization and navigation recheck](docs/TEST-EVIDENCE.md#queued-authorization-and-theme-regressions) passed queued revocation, inactive owner, duplicate replay, theme cache and both live journeys.
 - [ ] Recheck the final integrated candidate. Independent operations, accessibility, CI and deployment gates above remain open.
+
+- [x] Populated rollback impact and same-host database and object-store restore with tenant denials at da717dc. [Evidence](docs/TEST-EVIDENCE.md)
+- [ ] Verify independent-host recovery and the exact reviewed commit in CI.
