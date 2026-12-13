@@ -4,16 +4,20 @@ Scope follows the [review matrix](https://github.com/GhaylStack/ghayl-projects/b
 
 | ID | Priority | Criterion | Status | Remaining work | Owner | Tested SHA | Evidence path | Blocker |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PRJ-01 | P0 | Reject viewer completion, contributor health writes, outsiders and cross-tenant reads | proved | Repeat at final candidate | agent_projects | 58e04aa | [Results](TEST-EVIDENCE.md#automated-checks) and [HTTP](../src/Tests/Integration.Tests/Tests/Projects/ProjectsWorkspaceHttpTests.cs) | None |
-| PRJ-02 | P0 | Reject orphans and invalid owners, reload bilingual initiative with multiple projects and active member | proved | Repeat at final candidate | agent_projects | 58e04aa | [Results](TEST-EVIDENCE.md#automated-checks) and [Live](../scripts/live-projects-access.mjs) | None |
+| PRJ-01 | P0 | Reject viewer completion, contributor health writes, outsiders and cross-tenant reads | proved | Repeat at final candidate | agent_projects | 58e04aa, 6ed4803 | [Results](TEST-EVIDENCE.md#automated-checks) and [HTTP](../src/Tests/Integration.Tests/Tests/Projects/ProjectsWorkspaceHttpTests.cs) | None |
+| PRJ-02 | P0 | Reject orphans and invalid owners, reload bilingual initiative with multiple projects and active member | proved | Repeat at final candidate | agent_projects | 58e04aa, 6ed4803 | [Results](TEST-EVIDENCE.md#automated-checks) and [Live](../scripts/live-projects-access.mjs) | None |
 | PRJ-03 | P0 | Distinguish yesterday and today in Muscat, show owner and blocker, clear flags on completion | proved | Repeat at final candidate | agent_projects | 58e04aa | [Results](TEST-EVIDENCE.md#automated-checks) and [Chromium](../clients/dashboard/tests/projects/workspace.spec.ts) | None |
 | PRJ-04 | P0 | Reject self, cycles, premature completion and new unfinished blockers on active work without mutation | proved | Repeat at final candidate | agent_projects | 58e04aa | [Results](TEST-EVIDENCE.md#automated-checks) and [Live](../scripts/live-projects-access.mjs) | None |
-| PRJ-05 | P0 | Require operation UUID, race edits, replay duplicates once, retain actor and audit history | proved | Repeat at final candidate | agent_projects | 58e04aa | [Results](TEST-EVIDENCE.md#automated-checks) and [HTTP](../src/Tests/Integration.Tests/Tests/Projects/ProjectsWorkspaceHttpTests.cs) | None |
+| PRJ-05 | P0 | Require operation UUID, race edits, replay duplicates once, retain actor and audit history | proved | Repeat at final candidate | agent_projects | 58e04aa, 6ed4803 | [Results](TEST-EVIDENCE.md#automated-checks) and [HTTP](../src/Tests/Integration.Tests/Tests/Projects/ProjectsWorkspaceHttpTests.cs) | None |
 | PRJ-06 | P0 | Show 1/10, no percentage for empty work, unreported health and two retained risk reports at 10/10 | proved | Repeat at final candidate | agent_projects | 58e04aa | [Results](TEST-EVIDENCE.md#automated-checks) and [Live](../scripts/live-projects-access.mjs) | None |
 | PRJ-07 | P1 | Milestone shifts three days with unchanged baseline, equal list and timeline variance, invalid ranges rejected | proved | Repeat at final candidate | agent_projects | 58e04aa | [Results](TEST-EVIDENCE.md#automated-checks) and [Live](../scripts/live-projects.mjs) | None |
 | PRJ-08 | P1 | Reject cross-project cycles and remove protected details on revoked access while retaining the blocker | proved | Repeat at final candidate | agent_projects | 58e04aa | [Results](TEST-EVIDENCE.md#automated-checks) and [Live](../scripts/live-projects-access.mjs) | None |
 | PRJ-09 | P1 | Reopen saved blocked filter after grant changes, export current authorized selection with time, cancel stale downloads | proved | Repeat at final candidate | agent_projects | 58e04aa | [Results](TEST-EVIDENCE.md#automated-checks) and [Live](../scripts/live-projects-access.mjs) | None |
 | PRJ-10 | P1 | Reject incompatible units and preserve observations after all work completes | proved | Repeat at final candidate | agent_projects | 58e04aa | [Results](TEST-EVIDENCE.md#automated-checks) and [Live](../scripts/live-projects-access.mjs) | None |
+
+## Authorization follow-up
+
+[Queued authorization and theme checks](TEST-EVIDENCE.md#queued-authorization-and-theme-regressions) on 6ed4803 additionally cover PRJ-01, PRJ-02 and PRJ-05. A queued grant revocation prevented both the pending edit and later replay without an extra audit entry. An active membership with a disabled identity could not receive new work. Both live journeys passed again.
 
 ## Verification beyond individual features
 

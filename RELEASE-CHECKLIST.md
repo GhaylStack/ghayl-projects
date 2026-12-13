@@ -30,4 +30,5 @@
 
 - [x] [Ten product criteria](docs/ACCEPTANCE.md), 4 unit, 64 architecture and 16 HTTP tests, three intercepted browser cases and two live product journeys.
 - [x] [Same-instance recovery](docs/TEST-EVIDENCE.md#capacity-and-database-recovery) at the 1,500-task cap with denial, audit digests, rejection of overflow and next write.
-- [ ] Recheck the final integrated candidate including rapid-navigation theme requests. Independent operations, accessibility, CI and deployment gates above remain open.
+- [x] [6ed4803 authorization and navigation recheck](docs/TEST-EVIDENCE.md#queued-authorization-and-theme-regressions) passed queued revocation, inactive owner, duplicate replay, theme cache and both live journeys.
+- [ ] Recheck the final integrated candidate. Independent operations, accessibility, CI and deployment gates above remain open.

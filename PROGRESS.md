@@ -45,3 +45,8 @@ The [ten product criteria](docs/ACCEPTANCE.md) have local evidence. Release buil
 The [rehearsal](docs/TEST-EVIDENCE.md#capacity-and-database-recovery) restored 1,510 tasks across two portfolios. The 1,500-task shared portfolio rejected overflow, then accepted a task completion after restore. Separate deployment gates remain open. The coordinator owns CI, the shared tenant theme follow-up, packaging and release decisions. Rebuild the integrated head and repeat the tests in [evidence](docs/TEST-EVIDENCE.md#automated-checks) with fresh disposable data. No release or publication was performed.
 
 اكتمل القبول المحلي لبنود نطاق المنتج العشرة على النسخة الموضّحة. تبقى بوابات التشغيل النظيف والاستعادة المستقلة والإتاحة والتحقق الآلي مفتوحة قبل الإصدار.
+
+
+## Scope and theme follow-up · 6ed4803
+
+Unit writes now coordinate with organization grant and membership edits. Scoped retries reacquire authorization after rollback. Assignments check the referenced identity as well as membership. The shared theme fix ae8687d was included. [Recheck](docs/TEST-EVIDENCE.md#queued-authorization-and-theme-regressions) passed Release build, 4/4 unit, 64/64 architecture and 31/31 HTTP plus the two live journeys. No 5xx responses were observed among 1,928 responses including 58 theme paths. Canceled navigation traces remained. Keep the earlier database recovery timing tied to 58e04aa. Remaining release gates are tracked in [the checklist](RELEASE-CHECKLIST.md).
