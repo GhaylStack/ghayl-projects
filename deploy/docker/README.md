@@ -136,7 +136,7 @@ Single-host compose is the default story; production deployments often point at 
 
 1. Comment out the `postgres` / `redis` / `rustfs` service blocks (and `rustfs-init`) AND remove them from the `depends_on:` of `api` and `migrator`.
 2. Swap the matching env vars on `api` and `migrator`:
-   - `DatabaseOptions__ConnectionString` → your managed Postgres connection string (keep `GSS Encryption Mode=Disable` unless your server uses Kerberos: the chiseled images have no `libgssapi_krb5`)
+   - `DatabaseOptions__ConnectionString` → your managed Postgres connection string (keep `GSS Encryption Mode=Disable` unless your server uses Kerberos: the distroless migrator uses password-based authentication)
    - `CachingOptions__Redis` → your managed Redis connection string (`host:port,password=...,ssl=True` etc.). If that Redis is shared with another app or environment, also set `GHAYL_REDIS_KEY_PREFIX` (see [Sharing a Redis server](#sharing-a-redis-server)).
    - `Storage__Provider`, `Storage__S3__*` → your S3-compatible store (drop `Storage__S3__PresignServiceUrl` when the store's own endpoint is reachable from browsers, as with AWS S3)
 3. `docker compose up -d`.
@@ -168,9 +168,13 @@ Turning the prefix on for a deployment that already has data:
 | An avatar or product image doesn't render (`403 AccessDenied` on the image URL) | The URL's key doesn't start with `public/`, or the bucket policy is missing. Check `docker compose logs rustfs-init` (it must exit 0) and the API log for the legacy-file migration. |
 | File upload fails in the browser (network error, CORS error, or `403 SignatureDoesNotMatch`) | `GHAYL_S3_PUBLIC_URL` doesn't match what your proxy serves on the S3 port, the proxy rewrites the `Host` header, or the page's origin isn't `GHAYL_ADMIN_URL` / `GHAYL_DASHBOARD_URL` (the RustFS CORS allow-list). |
 | No e-mail arrives, or the API logs `The SMTP server does not support the STARTTLS extension` | `GHAYL_SMTP_SECURITY` does not match the server. The bundled Mailpit needs `None`; a provider on port 587 needs `StartTls`, on 465 `SslOnConnect`. |
-| `Cannot load library libgssapi_krb5.so.2` in the API or migrator log | A connection string without `GSS Encryption Mode=Disable`. Npgsql tries GSS encryption by default and the chiseled images do not ship the Kerberos library. Harmless, but append the setting to silence it. |
+| `Cannot load library libgssapi_krb5.so.2` in the API or migrator log | A connection string without `GSS Encryption Mode=Disable`. Npgsql tries GSS encryption by default and the distroless migrator may lack the Kerberos library. Harmless, but append the setting to silence it. |
 | `migrator` retries Postgres for 2 minutes then fails | Postgres didn't come up — check `docker compose logs postgres`. Most often a `POSTGRES_PASSWORD` change against an existing `pg_data` volume; delete the volume with `docker compose down -v` (destructive) and start over. |
 
 The maintenance Dockerfile keeps the pinned cache, object storage, database administration, mail and bootstrap tools on their upstream images. Each named build stage applies targeted updates from that image’s OS repositories and preserves its original service user. The web builds also apply the audited Alpine fixes.
 
 The default Compose project is ghaylprojects-local. Docker scopes the writable volumes, local build tags and container names to that project. To run another stack at the same time, select distinct published host ports in .env.
+
+## Projects runtime verification
+
+Use the pinned nginx runtime for both web images. The migration container is a one-shot, non-root Azure Linux distroless process. Run migrations using the entrypoint, without a shell. The API starts dotnet directly. Review [upgrade and rollback](../../docs/CLOSURE.md#safe-upgrade-and-recovery) before admitting traffic.

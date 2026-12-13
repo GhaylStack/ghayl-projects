@@ -34,6 +34,8 @@ RUN --mount=type=bind,from=build,source=/publish/.playwright,target=/app/.playwr
     ".playwright/node/$nodearch/node" .playwright/package/cli.js install --with-deps chromium; \
     chmod -R a+rX "$PLAYWRIGHT_BROWSERS_PATH"; \
     rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/80-ghayl-build
+# The API runs dotnet directly. The base image supervisor is unused.
+RUN rm -f /usr/bin/pebble
 COPY --from=build /publish .
 
 USER $APP_UID

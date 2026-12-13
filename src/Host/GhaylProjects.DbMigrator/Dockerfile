@@ -15,10 +15,8 @@ RUN dotnet publish src/Host/GhaylProjects.DbMigrator/GhaylProjects.DbMigrator.cs
     --no-restore \
     -o /publish
 
-# Chiseled on purpose (compose). The csproj ContainerBaseImage (SDK publish, AWS)
-# is full resolute: chiseled strips libgssapi_krb5, and Npgsql's GSSAPI probe
-# then logs a noisy (benign) load error. See the API Dockerfile.
-FROM mcr.microsoft.com/dotnet/aspnet:11.0.1-resolute-chiseled@sha256:c0ae9f8e4c8d69cee1d66dbed6b0fcc9fbbe460ac20315ea4abd1fc11fc8adf6 AS runtime
+# Keep the one-shot migration runtime shell-free and non-root.
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1-azurelinux3.0-distroless@sha256:aeff876ba67f0c9dd42c85889b4c3ad0524d9ba2dc087a34a8ba21d9b091fd3c AS runtime
 WORKDIR /app
 COPY --from=build /publish .
 
