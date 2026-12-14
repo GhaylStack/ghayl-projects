@@ -35,8 +35,11 @@ for (const locale of ["ar-OM", "en-US"]) {
       return route.fulfill({ json: previews === 1 ? { problem: "capacity", moves: [] } :
         previews === 2 ? { moves: [moves[0], { ...moves[1], id: "missing" }] } : { moves } });
     });
-    await page.route("**/api/v1/projects/update", route => {
+    let release!: () => void;
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/v1/projects/update", async route => {
       writes.push(route.request().postDataJSON());
+      await hold;
       return route.fulfill({ status: 409, json: { title: "Revision" } });
     });
     await page.goto("/projects");
@@ -55,12 +58,33 @@ for (const locale of ["ar-OM", "en-US"]) {
     await expect(chart.getByRole("listitem")).toHaveCount(2);
     await expect(chart.getByRole("listitem").last()).toContainText("2026-12-21");
     await expect(chart.getByRole("listitem").last()).toContainText("Survey");
+    const editor = chart.getByTestId("gantt-editor");
+    const due = editor.locator("[name=due]");
+    const link = editor.locator("[name=prerequisite]");
+    await due.fill("2026-12-18");
+    await expect(approve).toHaveCount(0);
+    await expect(preview).toHaveCount(0);
+    await due.fill("2026-12-17");
+    await expect(approve).toHaveCount(0);
+    await preview.press("Enter");
+    await expect(approve).toBeVisible();
+    await link.selectOption("Review");
+    await expect(approve).toHaveCount(0);
+    await expect(preview).toHaveCount(0);
+    await link.selectOption("");
+    await expect(approve).toHaveCount(0);
+    await preview.press("Enter");
     await chart.getByRole("button", { name: /Discard preview|إلغاء المعاينة/ }).press("Enter");
     await expect(approve).toHaveCount(0);
     expect(writes).toEqual([]);
     await preview.press("Enter");
     await approve.press("Enter");
-    await expect(approve).toBeDisabled();
+    try {
+      await expect(approve).toBeDisabled();
+      await expect(due).toBeDisabled();
+      await expect(editor.locator("[name=start]")).toBeDisabled();
+      await expect(link).toBeDisabled();
+    } finally { release(); }
     await expect(page.getByRole("alert").first()).toContainText(/Another change|تعديل آخر/);
     expect(writes).toEqual([{ revision: 3, operation: expect.any(String), action: "reschedule", id: "Anchor", approvedMoves: moves }]);
   });

@@ -57,8 +57,6 @@ function Schedule({ rows, today, data, revision, blocked, canUpdate, focusTask, 
   const byId = new Map(bars.map(b => [b.task.id, b]));
   const dates = Array.from({ length: Math.min(5, span) }, (_, i) =>
     iso(first + Math.round(i * (span - 1) / Math.max(1, Math.min(4, span - 1)))));
-  const editing = item && canUpdate && !item.done;
-  const projectNames = new Map(data.projects.map(p => [p.id, p.title]));
   return <>
     <p>{t("ganttHint")}</p>
     <div className="flex flex-wrap items-center gap-3">
@@ -136,10 +134,30 @@ function Schedule({ rows, today, data, revision, blocked, canUpdate, focusTask, 
       {prior ? <button type="button" className="ms-3 underline" onClick={() => focusTask(prior)}>
         {prior.done ? t("dependency") : t("blocked")} · <bdi>{prior.title} — {prior.owner}</bdi>
       </button> : item.prerequisite && <p>{t("restricted")}</p>}
-      {canUpdate && data.items.some(r => r.prerequisite === item.id) &&
-        <Reschedule anchor={item.id} data={data} blocked={blocked} preview={preview} submit={submit} />}
-      {editing && <>
-        <form className={layout} onSubmit={submit(f => ({
+      {canUpdate && <TaskEdits item={item} data={data} blocked={blocked} preview={preview} submit={submit} />}
+    </div>}
+  </>;
+}
+
+type EditingProps = Pick<Props, "data" | "blocked" | "preview" | "submit">;
+
+function TaskEdits({ item, data, blocked, preview, submit }: EditingProps & { item: Item }) {
+  const { t } = useTranslation("projects");
+  const [datesChanged, setDatesChanged] = useState(false);
+  const [linkChanged, setLinkChanged] = useState(false);
+  const projectNames = new Map(data.projects.map(p => [p.id, p.title]));
+  const dependent = data.items.some(r => r.prerequisite === item.id);
+  return <fieldset className="min-w-0 space-y-3" disabled={blocked}>
+      {dependent && (datesChanged || linkChanged
+        ? <p role="status">{t("shiftDirty")}</p>
+        : <Reschedule anchor={item.id} data={data} blocked={blocked} preview={preview} submit={submit} />)}
+      {!item.done && <>
+        <form className={layout} onInput={event => {
+          const form = event.currentTarget;
+          const dates = new FormData(form);
+          setDatesChanged(!!form.querySelector(":invalid") ||
+            dates.get("start") !== (item.start ?? "") || dates.get("due") !== item.due);
+        }} onSubmit={submit(f => ({
           route: "update", action: "revise", id: item.id, title: item.title, owner: item.owner, phase: item.phase,
           member: item.member, start: field(f, "start") || undefined, due: field(f, "due"),
           resourceId: item.resourceId, estimateHours: item.estimateHours,
@@ -152,7 +170,8 @@ function Schedule({ rows, today, data, revision, blocked, canUpdate, focusTask, 
           route: "update", action: "link", id: item.id, prerequisite: field(f, "prerequisite") || null,
         }))}>
           <label className="sm:col-span-2">{t("dependency")}
-            <select name="prerequisite" className={choice} defaultValue={item.prerequisite ?? ""}>
+            <select name="prerequisite" className={choice} defaultValue={item.prerequisite ?? ""}
+              onChange={event => setLinkChanged(event.target.value !== (item.prerequisite ?? ""))}>
               <option value="">{t("independent")}</option>
               {data.items.filter(r => r.id !== item.id && (!item.active || r.done || r.id === item.prerequisite)).map(r =>
                 <option key={r.id} value={r.id}>{projectNames.get(r.projectId)} · {r.title} · {r.owner}</option>)}
@@ -161,11 +180,10 @@ function Schedule({ rows, today, data, revision, blocked, canUpdate, focusTask, 
           <Button type="submit" disabled={blocked}>{t("saveDependency")}</Button>
         </form>
       </>}
-    </div>}
-  </>;
+  </fieldset>;
 }
 
-function Reschedule({ anchor, data, blocked, preview, submit }: Pick<Props, "data" | "blocked" | "preview" | "submit"> & { anchor: string }) {
+function Reschedule({ anchor, data, blocked, preview, submit }: EditingProps & { anchor: string }) {
   const { t } = useTranslation("projects");
   const check = useMutation({ mutationFn: () => preview(anchor), gcTime: 0, retry: false });
   const plan = check.data;
