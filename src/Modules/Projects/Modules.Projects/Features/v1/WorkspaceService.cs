@@ -71,6 +71,17 @@ internal sealed class WorkspaceService(
         return Snapshot(row);
     }
 
+    internal async Task<IResult> PreviewAsync(ScheduleRequest request, Guid? unit, CancellationToken ct)
+    {
+        if (ScopedActor() is not { } actor || !await AllowedAsync(unit, actor, ProjectsPermissions.Update, ct).ConfigureAwait(false))
+            return Results.Forbid();
+        var row = await LoadAsync(unit.GetValueOrDefault(), ct).ConfigureAwait(false);
+        if (row is null || request.Revision != row.Revision) return Results.Conflict();
+        var plan = Decode(row).PreviewSchedule(request.Id);
+        if (!await AllowedAsync(unit, actor, ProjectsPermissions.Update, ct).ConfigureAwait(false)) return Results.Forbid();
+        return Results.Ok(plan);
+    }
+
     private static IResult Snapshot(WorkspaceRow? row) => Decode(row).View() is { } data
         ? Results.Ok(new { revision = row?.Revision ?? 0, data })
         : Results.UnprocessableEntity();
@@ -117,8 +128,10 @@ internal sealed class WorkspaceService(
         if ((row?.Revision ?? 0) != revision) return Results.Conflict();
         var state = Decode(row);
         var target = (request as UpdateWorkspace)?.Id ?? (request as ManageWorkspace)?.Id;
+        var scheduled = (request as UpdateWorkspace)?.ApprovedMoves?.Where(m => m is not null).Select(m => m.Id).ToHashSet();
         object? ExistingRecord() => action switch
         {
+            "reschedule" when scheduled is not null => state.Items.Where(x => scheduled.Contains(x.Id)).ToArray(),
             "calendar" => state.Calendars.Find(c => c.Id == target),
             "movePortfolio" => state.Portfolios.Find(p => p.Id == target),
             "assignPortfolio" => state.Initiatives.Find(i => i.Id == target),

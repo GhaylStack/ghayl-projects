@@ -23,6 +23,57 @@ public sealed class PlanningTests
         "Survey", "Ops", Sunday.AddDays(6), Start: Sunday, ResourceId: plan.Calendars.Single().Id, EstimateHours: 10);
 
     [Fact]
+    public void Scheduling_preserves_working_duration_and_requires_the_whole_reviewed_chain()
+    {
+        var state = Plan();
+        var project = state.Projects.Single().Id;
+        var resource = state.Calendars.Single().Id;
+        var root = new WorkItem(Guid.NewGuid(), project, "Lead", "Team", Sunday, null, false);
+        var child = new WorkItem(Guid.NewGuid(), project, "Build", "Team", Sunday, root.Id, false,
+            Start: Sunday.AddDays(-3), ResourceId: resource, EstimateHours: 8);
+        var last = child with { Id = Guid.NewGuid(), Prerequisite = child.Id, Start = null, EstimateHours = 4 };
+        state.Items.AddRange([root, child, last]);
+        var preview = state.PreviewSchedule(root.Id);
+        Assert.Null(preview.Problem);
+        Assert.Equal(2, preview.Moves.Length);
+        Assert.Equal(Sunday.AddDays(2), preview.Moves[0].Start);
+        Assert.Equal(Sunday.AddDays(3), preview.Moves[0].Due);
+        Assert.Equal(Sunday.AddDays(4), preview.Moves[1].Due);
+        var apply = new UpdateWorkspace(4, "reschedule", root.Id, ApprovedMoves: preview.Moves);
+        Assert.False(state.Update(apply with { ApprovedMoves = [preview.Moves[0]] }, "editor"));
+        Assert.False(state.Update(apply with { ApprovedMoves = [preview.Moves[0], preview.Moves[1] with { Due = Sunday }] }, "editor"));
+        Assert.Equal(child, state.Items[1]);
+        Assert.Equal(last, state.Items[2]);
+        Assert.True(state.Update(apply, "editor"));
+        Assert.Equal(child.Due, state.Items[1].Baseline);
+        Assert.Equal(last with { Baseline = Sunday, Start = Sunday.AddDays(4), Due = Sunday.AddDays(4) }, state.Items[2]);
+        Assert.Empty(state.PreviewSchedule(root.Id).Moves);
+    }
+
+    [Fact]
+    public void Scheduling_rejects_missing_dependencies_cycles_and_shared_capacity_conflicts()
+    {
+        var state = Plan();
+        var root = new WorkItem(Guid.NewGuid(), state.Projects.Single().Id, "Lead", "Team", Sunday, null, false);
+        var task = root with { Id = Guid.NewGuid(), Prerequisite = root.Id };
+        state.Items.AddRange([root, task]);
+        Assert.Equal("calendar", state.PreviewSchedule(root.Id).Problem);
+        state.Items[0] = root with { Prerequisite = Guid.NewGuid() };
+        Assert.Equal("missing", state.PreviewSchedule(root.Id).Problem);
+        state.Items[0] = root with { Prerequisite = task.Id };
+        Assert.Equal("cycle", state.PreviewSchedule(root.Id).Problem);
+        state.Items[0] = root;
+        state.Items[1] = task with { Active = true };
+        Assert.Equal("locked", state.PreviewSchedule(root.Id).Problem);
+        state.Items[1] = task with { ResourceId = state.Calendars.Single().Id, EstimateHours = 4 };
+        state.Items.Add(state.Items[1] with { Id = Guid.NewGuid(), Due = Sunday.AddDays(2), Prerequisite = null });
+        Assert.Equal("capacity", state.PreviewSchedule(root.Id).Problem);
+        Assert.Equal(Sunday, state.Items[1].Due);
+        state.Items[0] = root with { Due = DateOnly.MaxValue };
+        Assert.Equal("calendar", state.PreviewSchedule(root.Id).Problem);
+    }
+
+    [Fact]
     public void Working_days_conserve_estimates_and_completion_releases_capacity()
     {
         var plan = Plan();

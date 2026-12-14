@@ -17,7 +17,8 @@ internal sealed record ManageWorkspace(long Revision, string Action, string Titl
 internal sealed record UpdateWorkspace(long Revision, string Action, Guid Id, string? Title = null,
     string? Owner = null, DateOnly? Due = null, Guid? Prerequisite = null, bool Milestone = false, string? Phase = null, DateOnly? Start = null, Guid? Member = null, Guid? Operation = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ResourceId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? EstimateHours = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? EstimateHours = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ScheduleMove[]? ApprovedMoves = null);
 internal sealed record Initiative(Guid Id, string Title, string Owner, string? Objective, Guid? Member,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? PortfolioId = null);
 internal sealed record Delivery(Guid Id, Guid InitiativeId, string Title, string Owner, Guid? Member);
@@ -84,6 +85,8 @@ internal sealed partial class Workspace
     internal bool Update(UpdateWorkspace command, string actor)
     {
         if (!Valid(actor) || command.Phase is not null && !Valid(command.Phase)) return false;
+        if (command.Action == "reschedule") return ApplySchedule(command);
+        if (command.ApprovedMoves is not null) return false;
         if (command.Start is DateOnly start && (start == default || start > command.Due)) return false;
         if (command.Action == "item")
         {

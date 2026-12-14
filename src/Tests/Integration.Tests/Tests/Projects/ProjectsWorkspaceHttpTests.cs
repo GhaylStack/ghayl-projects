@@ -82,6 +82,50 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
     }
 
     [Fact]
+    public async Task Schedule_preview_is_scoped_and_only_an_exact_current_batch_can_commit()
+    {
+        using var admin = await _auth.CreateRootAdminClientAsync();
+        var unit = await OrganizationScenario.UnitAsync(admin, await OrganizationScenario.TypeAsync(admin));
+        var manage = $"{Prefix}/manage?unit={unit}";
+        var update = $"{Prefix}/update?unit={unit}";
+        var preview = $"{Prefix}/reschedule-preview?unit={unit}";
+        const string owner = "Team";
+        var initial = await CommitAsync(admin, manage,
+            new { revision = 0, action = "initiative", title = "Office", owner, operation = Guid.NewGuid() });
+        var parent = initial.GetProperty("initiatives")[0].GetProperty("id").GetGuid();
+        var project = await CommitAsync(admin, manage,
+            new { revision = 1, action = "project", title = "Survey", parent, owner, operation = Guid.NewGuid() });
+        var id = project.GetProperty("projects")[0].GetProperty("id").GetGuid();
+        var calendar = await CommitAsync(admin, manage, new { revision = 2, action = "calendar", title = "Crew",
+            owner, operation = Guid.NewGuid(), weekdays = new[] { 0, 1, 2, 3, 4 }, hoursPerDay = 8 });
+        var resourceId = calendar.GetProperty("calendars")[0].GetProperty("id").GetGuid();
+        var item = new { revision = 3, action = "item", id, title = "Visit", owner, due = "2026-12-17",
+            resourceId, estimateHours = 2, operation = Guid.NewGuid() };
+        await CommitAsync(admin, update, item);
+        var tasks = (await CommitAsync(admin, update, item with { revision = 4, title = "Report", operation = Guid.NewGuid() }))
+            .GetProperty("items");
+        var anchor = tasks[0].GetProperty("id").GetGuid();
+        await CommitAsync(admin, update, new { revision = 5, action = "link", operation = Guid.NewGuid(),
+            id = tasks[1].GetProperty("id").GetGuid(), prerequisite = anchor });
+        var request = new { revision = 6, id = anchor };
+        using var viewer = await CreateUserClientWithPermissionsAsync("schedule-reader", "Permissions.Projects.Workspace.View");
+        (await viewer.PostAsJsonAsync(preview, request)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var response = await admin.PostAsJsonAsync(preview, request);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var moves = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("moves");
+        moves[0].GetProperty("due").GetString().ShouldBe("2026-12-20");
+        var approval = new { request.revision, id = anchor, operation = Guid.NewGuid(), action = "reschedule", approvedMoves = moves };
+        (await viewer.PostAsJsonAsync(update, approval)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await admin.PostAsJsonAsync(update, approval with { approvedMoves = JsonSerializer.SerializeToElement(Array.Empty<Guid>()) }))
+            .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        var result = await CommitAsync(admin, update, approval);
+        result.GetProperty("items")[1].GetProperty("due").GetString().ShouldBe("2026-12-20");
+        JsonElement.DeepEquals(await CommitAsync(admin, update, approval), result).ShouldBeTrue();
+        (await admin.PostAsJsonAsync(update, approval with { operation = Guid.NewGuid() })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await admin.PostAsJsonAsync(preview, request)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
     public async Task Original_manage_and_update_fingerprints_replay_without_accepting_changed_planning_fields()
     {
         using var admin = await _auth.CreateRootAdminClientAsync();

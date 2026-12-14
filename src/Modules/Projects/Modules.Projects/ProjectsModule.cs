@@ -51,6 +51,11 @@ public sealed class ProjectsModule : IModule
         group.MapPost("/manage", (ManageWorkspace command, Guid? unit, WorkspaceService service, CancellationToken ct) =>
             service.ApplyAsync(command.Revision, (state, actor) => state.Manage(command, actor), unit, ProjectsPermissions.Manage, command.Action, command.Operation, command.Member, command, ct))
             .WithName("ManageProjectsWorkspace").RequirePermission(ProjectsPermissions.View, ProjectsPermissions.Manage);
+        group.MapPost("/reschedule-preview", (ScheduleRequest request, Guid? unit, WorkspaceService service, HttpContext context, CancellationToken ct) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return service.PreviewAsync(request, unit, ct);
+        }).WithName("PreviewProjectsSchedule").RequirePermission(ProjectsPermissions.View, ProjectsPermissions.Update);
         group.MapPost("/update", (UpdateWorkspace command, Guid? unit, WorkspaceService service, CancellationToken ct) =>
             service.ApplyAsync(command.Revision, (state, actor) => state.Update(command, actor), unit, ProjectsPermissions.Update, command.Action, command.Operation, command.Member, command, ct))
             .WithName("UpdateProjectsWorkspace").RequirePermission(ProjectsPermissions.View, ProjectsPermissions.Update);
