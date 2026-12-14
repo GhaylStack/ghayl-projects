@@ -76,3 +76,11 @@ For planning writes, include the action, title and owner. Use the following fiel
 | `portfolio`, `movePortfolio`, `assignPortfolio` | `parent` is the destination portfolio or null. Omit `id` to create. Use the portfolio ID to move or initiative ID to assign. |
 
 Send the current revision and a fresh operation UUID per edit. Retry an ambiguous response with the identical command, actor, scope and UUID. A matching replay returns the current view. A stale revision or conflicting reuse returns 409. Reload before reapplying. A rule violation returns 422. Access denial returns 403. The database stores actor, timestamp, previous and resulting record with the revision in one transaction. See [limits](known-limitations.md) and [migration and recovery](deployment.md).
+
+## Task timeline and calendar
+
+Open the Gantt chart, use the keyboard to zoom up to 400% and locate today in Muscat time. When today falls outside the task range, the chart identifies which side of the range it falls on. Zooming never updates task dates.
+
+## Review dependent dates
+
+Select a saved predecessor in Gantt with update permission and preview dependent dates. Review every old and new range. The calculation uses working days, calendars and estimates within the current workspace. It pushes overlapping successors later while preserving working-day duration. It never pulls tasks forward or redistributes resources. Resolve capacity or calendar conflicts before proceeding. Editing the anchor invalidates the preview. Approve the entire batch or discard it. Refresh and preview again after a conflict.
