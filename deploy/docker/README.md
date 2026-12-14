@@ -43,6 +43,21 @@ The DB role password prompts in `roles.sql` are supplied automatically by the no
 
 Use PowerShell in the matching source archive under `deploy/docker`. Use the existing .env on upgrades. For a new installation copy `.env.example` to `.env`, restrict access and set the secrets and URLs as above. Run the same Compose command and checks. This path uses the Linux containers and keeps PostgreSQL internal. For a native Windows API and migrator against PostgreSQL see [the native procedure](../../src/Host/GhaylProjects.DbMigrator/README.md#native-postgresql-role-setup).
 
+## Check the HTTPS routing before startup · التحقّق من النطاقات قبل التشغيل
+
+The optional Caddy overlay checks four distinct host names against the effective API, Admin, Dashboard and S3 URLs. Use HTTPS origins without paths, queries or fragments. An explicit public port is allowed if your edge forwards it. Host port mappings are separate. Base Compose with your own proxy keeps its existing routing options.
+
+From this directory, validate Compose, then run only the isolated configuration check against your prepared settings. The second command builds the check image if needed. No database starts. A successful check does not verify DNS, certificate issuance, forwarding or signed uploads. Follow the [HTTPS guide](../../docs/DEPLOY-HTTPS.md) for live verification.
+
+تفحص إضافة Caddy تطابق النطاقات الأربعة المختلفة مع عناوين HTTPS الفعلية. استخدم عنوانًا بلا مسار أو معاملات، ويمكن تحديد منفذ عام إذا كان التوجيه يدعمه. لا تتغيّر إعدادات الوكيل الخارجي في التكوين الأساسي. نفّذ الأمرين من هذا المجلد بعد إعداد القيم. قد يُبنى مُكوّن الفحص دون تشغيل قاعدة البيانات. تحقّق لاحقًا من DNS والشهادات والتوجيه ورفع الملفات بالتوقيع.
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.https.yml config --quiet
+docker compose -f docker-compose.yml -f docker-compose.https.yml run --rm --no-deps --build config-check
+```
+
+For offline regression tests with synthetic settings, run `sh maintenance/test-check-environment.sh`. The tests also compare the Valkey version in the pinned base, final image metadata and Compose tag. They never read `.env`.
+
 ## Environment names on upgrade
 
 New installations use the `GHAYL_*` names in `.env.example`. Existing compatibility aliases remain supported. If both names are set, their nonempty values must match.
