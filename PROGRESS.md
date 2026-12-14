@@ -66,3 +66,7 @@ Rebuilt both clients after the contrast correction. The focused 40-state Chromiu
 ## 13 December · restricted deployment and handbook
 
 The [14 criteria](docs/ACCEPTANCE.md) were rechecked with server 263e16f, dashboard 4194258 and database policy 5317633. A previous populated 7924d6b installation was upgraded and rolled back on disposable databases. Windows and Docker Desktop exercises used distinct PostgreSQL credentials. The new [handbook search verifier](scripts/verify-projects-handbook.mjs) checks packaged files and twelve offline searches. See [evidence](docs/TEST-EVIDENCE.md#separate-database-identities) and [eleven gates](RELEASE-CHECKLIST.md). Resume from the latest submitted head and matching coordinator digests. Independent recovery remains deferred. No merge, publication or production approval.
+
+### Local extension verification · 2026-12-14
+
+Source [8fecb402b4](https://github.com/GhaylStack/ghayl-projects/commit/8fecb402b4a47bc18388b3423c26b76c5eace236). Architecture.Tests 64/64, Integration.Tests 7/7, Projects.Tests 11/11. Windows Release, isolated PostgreSQL and RustFS, no skipped cases. [Case names, finish times and SHA-256 of the local TRX logs](docs/extension-tests.json). Local evidence does not certify CI, an off-host recovery or a clean machine. The HTTP suite persisted two simultaneous resource moves, checked the third scenario version, rejected a duplicate task and rechecked grants on replay. Both published hosts identify the backend source commit. The dashboard browser results above used intercepted responses.
