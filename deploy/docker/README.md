@@ -28,9 +28,15 @@ The included deployment assumes a dedicated PostgreSQL cluster, database `ghaylp
 | postgres then db-roles | ghaylprojects | Install extensions on fresh volume, create and rotate scoped logins. The bootstrap secret is never the API or migration credential. |
 | migrator | projects_migrator, POSTGRES_MIGRATOR_PASSWORD | Apply all EF migrations, install Hangfire under the advisory lock and seed the catalog. No cluster administration. |
 | db-grants | projects_migrator | Grant schema usage, sequence usage and table operations after each migration. Verify denial of runtime DDL and history edits. |
-| api | projects_app, POSTGRES_APP_PASSWORD | Run the API, provision tenant data and operate Hangfire with existing schema. The audit retention task needs DELETE. Projects change rows allow SELECT and INSERT only. |
+| api | projects_app, POSTGRES_APP_PASSWORD | Run the API, provision tenant data and operate Hangfire with existing schema. The audit retention task needs DELETE. See the product policy in database-policy/grants.sql for the exact write restrictions. |
 
 The DB role password prompts in `roles.sql` are supplied automatically by the non-interactive Compose service. Use `docker compose run --rm -T db-roles` only with writers stopped. Keep `HangfireOptions__SchemaManagedByMigrator=true` on both processes. A tenant-specific or catalog-only command does not install Hangfire. After any schema change run the full migrator then `db-grants` before restarting the API. The application checks migration history when onboarding tenants. A tenant with a separate database needs its own DBA-provisioned schema, runtime login and migration plan. Never register a DDL or bootstrap credential in the tenant catalog. Check for such overrides on old installations before upgrading.
+
+### تشغيل آمن وترقية قاعدة موجودة
+
+يفصل هذا الإعداد بين حساب تهيئة PostgreSQL وحساب الترحيل `projects_migrator` وحساب التطبيق `projects_app`. استخدم كلمة مرور مستقلة لكل حساب. أنشئ لكل حساب جديد سرًا عشوائيًا من ٣٢ إلى ١٢٨ حرفًا لاتينيًا ورقمًا واحفظه في مدير الأسرار. لا تضع كلمات المرور في المستودع أو سطر الأوامر أو سجل الاختبار. الترتيب عند بدء التشغيل هو تهيئة الأدوار ثم الترحيل بما فيه جداول المهام، ثم التحقق من الصلاحيات، ثم بدء التطبيق.
+
+لترقية تثبيت سابق، احتفظ بنسخة متزامنة من قاعدة البيانات والملفات ومفاتيح التشفير والإعدادات والصور السابقة. جرّب الاستعادة أولًا على جهاز معزول. أوقف الكتابة بما فيها المهام الخلفية، وتحقّق من ملكية المخططات ومن عدم وجود اتصال خاص بمستأجر يستعمل حسابًا إداريًا. لا تغيّر اسم المشروع أو وحدة التخزين أو كلمة مرور التهيئة الحالية. نقل الملكية يحتاج موافقة مسؤول النظام وتفعيل POSTGRES_ADOPT_LEGACY=true لأول تشغيل فقط، ثم إعادته إلى false. تحقّق من نجاح خدمات الأدوار والترحيل والمنح ومن القراءة والكتابة بعد إعادة التشغيل. إذا فشلت أي خطوة فاترك الكتابة متوقفة واستعد المجموعة المحفوظة في بيئة مستقلة قبل تحويل الاتصال. لا تحذف وحدة التخزين القديمة.
 
 ### Existing single-login installations
 

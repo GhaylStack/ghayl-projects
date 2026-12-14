@@ -17,8 +17,11 @@ BEGIN
 END
 $grants$;
 GRANT SELECT ON public."__EFMigrationsHistory" TO projects_app;
-REVOKE UPDATE, DELETE ON projects."Changes" FROM projects_app;
 REVOKE DELETE ON projects."Workspaces" FROM projects_app;
+REVOKE UPDATE, DELETE ON projects."Changes" FROM projects_app;
+-- Block direct edits to the domain journals. Existing foreign-key cascades are unchanged.
+REVOKE UPDATE, DELETE ON organizations."History", workflows."Decisions",
+  billing."WalletTransactions", tickets."SlaHistory" FROM projects_app;
 -- The retention job deletes expired records but never changes an existing audit record.
 REVOKE UPDATE ON audit."AuditRecords" FROM projects_app;
 REVOKE INSERT, UPDATE, DELETE ON hangfire.schema FROM projects_app;
