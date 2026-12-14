@@ -20,4 +20,4 @@ Each tenant and unit pair has one JSONB row. A zero UUID identifies the shared p
 
 The API and DbMigrator share module registration. Apply migrations through DbMigrator. Use Contracts for cross-module references.
 
-[GitHub](https://github.com/GhaylStack/ghayl-projects/tree/preview/src/Modules/Projects) · [Development](development.md)
+[GitHub](https://github.com/GhaylStack/ghayl-projects/tree/main/src/Modules/Projects) · [Development](development.md)
