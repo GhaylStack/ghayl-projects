@@ -1,4 +1,4 @@
-import { useState, type FormEventHandler } from "react";
+import { useRef, useState, type FormEventHandler } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6,6 +6,7 @@ import type { Data, Edit, Item } from "@/api/projects";
 import { choice, field, layout } from "./fields";
 
 type Props = {
+  today: string;
   rows: Item[]; data: Data; revision: number; blocked: boolean; canUpdate: boolean;
   focusTask: (task: Item) => void;
   submit: (build: (form: FormData) => Edit) => FormEventHandler<HTMLFormElement>;
@@ -25,14 +26,26 @@ export function Gantt(props: Props) {
   </details>;
 }
 
-function Schedule({ rows, data, revision, blocked, canUpdate, focusTask, submit }: Props) {
+function Schedule({ rows, today, data, revision, blocked, canUpdate, focusTask, submit }: Props) {
   const { t, i18n } = useTranslation("projects");
   const [selected, select] = useState("");
+  const [zoom, setZoom] = useState(1);
+  const viewport = useRef<HTMLDivElement>(null);
+  const marker = useRef<HTMLSpanElement>(null);
   const item = rows.find(r => r.id === selected);
   const prior = data.items.find(r => r.id === item?.prerequisite);
   const first = Math.min(...rows.map(r => day(r.start ?? r.due)));
   const last = Math.max(...rows.map(r => day(r.due)));
   const span = last - first + 1;
+  const offset = day(today) - first;
+  const inRange = offset >= 0 && offset < span;
+  const showToday = () => {
+    const box = viewport.current;
+    if (!box || !marker.current) return;
+    const x = marker.current.getBoundingClientRect().left - box.getBoundingClientRect().left;
+    // Centre the marker on the dated axis beside the fixed task labels.
+    box.scrollLeft += x - (box.clientWidth + 198) / 2;
+  };
   const bars = rows.map((task, index) => {
     const start = day(task.start ?? task.due);
     const length = day(task.due) - start + 1;
@@ -45,10 +58,21 @@ function Schedule({ rows, data, revision, blocked, canUpdate, focusTask, submit 
   const projectNames = new Map(data.projects.map(p => [p.id, p.title]));
   return <>
     <p>{t("ganttHint")}</p>
-    <div className="max-h-[28rem] overflow-auto rounded-lg border" role="region" aria-label={t("gantt")}>
-      <div className="min-w-[720px]" dir="ltr">
+    <div className="flex flex-wrap items-center gap-3">
+      <label className="flex items-center gap-2">{t("ganttZoom")}
+        <select className={choice} dir="ltr" value={zoom} onChange={event => setZoom(Number(event.target.value))}>
+          {[1, 1.5, 2, 4].map(value => <option key={value} value={value}>{value * 100}%</option>)}
+        </select>
+      </label>
+      <p role="status" className="text-sm">{t("ganttToday")} <time dir="ltr" dateTime={today}>{today}</time>
+        {!inRange && <> · {t(offset < 0 ? "ganttBefore" : "ganttAfter")}</>}
+      </p>
+      {inRange && <Button type="button" variant="outline" onClick={showToday}>{t("ganttJump")}</Button>}
+    </div>
+    <div ref={viewport} dir="ltr" className="max-h-[28rem] overflow-auto rounded-lg border" role="region" aria-label={t("gantt")}>
+      <div style={{ minWidth: 206 + 514 * zoom, width: `calc(${zoom * 100}% - ${206 * (zoom - 1)}px)` }}>
         <div className="sticky top-0 z-20 flex items-center border-b bg-[var(--color-card)] px-2 py-2 text-xs font-medium">
-          <span className="w-[190px] shrink-0" dir={i18n.dir()}>{t("work")}</span>
+          <span className="sticky left-0 z-10 w-[190px] shrink-0 bg-[var(--color-card)]" dir={i18n.dir()}>{t("work")}</span>
           <div className="relative h-4 grow tabular-nums">{dates.map(date =>
             <time key={date} className="absolute whitespace-nowrap" style={{
               left: "clamp(38px, " + ((day(date) - first + 0.5) / span * 100) + "%, calc(100% - 38px))",
@@ -56,6 +80,10 @@ function Schedule({ rows, data, revision, blocked, canUpdate, focusTask, submit 
             }}>{date}</time>)}</div>
         </div>
         <div className="relative">
+          {inRange && <div className="pointer-events-none absolute inset-y-0 left-[198px] right-2 z-[1]" aria-hidden="true">
+            <span ref={marker} data-testid="gantt-today" className="absolute inset-y-0 border-l-2 border-rose-700 ring-1 ring-white dark:border-rose-300 dark:ring-black"
+              style={{ left: ((offset + 0.5) / span * 100) + "%" }} />
+          </div>}
           <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-[198px] right-2">
             {dates.map(date => <span key={date} className="absolute inset-y-0 border-s border-dashed opacity-60"
               style={{ left: ((day(date) - first + 0.5) / span * 100) + "%" }} />)}

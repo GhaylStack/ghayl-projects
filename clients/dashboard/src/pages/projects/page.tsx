@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/use-auth";
@@ -10,6 +10,8 @@ import { readUnits, readWorkspace, saveWorkspace, type Edit, type Item } from "@
 import { choice, layout, field, panel } from "./fields";
 import { Gantt } from "./gantt";
 import { Planning, EstimateFields } from "./planning";
+
+const muscatDay = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Muscat" }).format(new Date());
 
 export function ProjectsPage() {
   const { user, permissionsHydrated } = useAuth();
@@ -82,6 +84,17 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
   const [remembered, remember] = useState(false);
   const [editing, edit] = useState("");
   const [search, find] = useState("");
+  const [today, setToday] = useState(muscatDay);
+  useEffect(() => {
+    const refresh = () => setToday(muscatDay());
+    const nextDay = Date.parse(today + "T00:00:00+04:00") + 86400000;
+    const timer = window.setTimeout(refresh, Math.max(0, nextDay - Date.now()));
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [today]);
   // Invalidate outstanding exports on a view change, including unmount on access loss.
   const exportVersion = useRef(0);
   useLayoutEffect(() => () => { exportVersion.current++; }, [selection, filter, search, query.data, query.isError]);
@@ -126,7 +139,6 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
   const items = data.items.filter(item => item.projectId === project?.id);
   const notes = data.notes.filter(note => note.projectId === project?.id).reverse();
   const byId = new Map(data.items.map(item => [item.id, item]));
-  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Muscat" }).format(new Date());
   const isLate = (item: typeof items[number]) => !item.done && item.due < today;
   const isBlocked = (item: typeof items[number]) => !!item.prerequisite && !byId.get(item.prerequisite)?.done;
   const matches = (item: Item, key: Filter) => key === "all" || (key === "late" ? isLate(item) :
@@ -141,7 +153,7 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
     // Query structural sharing preserves the reference only for an unchanged snapshot.
     // A restored portfolio can have different contents at the same revision.
     if (fresh.data.data !== data ||
-        today !== new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Muscat" }).format(new Date())) return;
+        today !== muscatDay()) return;
 
     const report = planning ? {
       initiatives: data.initiatives, projects: data.projects, items: data.items.filter(i => i.resourceId),
@@ -232,7 +244,7 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
           {remembered && <span role="status">{t("remembered")}</span>}
           <Button variant="outline" disabled={query.isFetching || save.isPending} onClick={() => void download()}>{t("export")}</Button>
         </div>
-        <Gantt rows={scheduled} data={data} blocked={blocked} canUpdate={canUpdate}
+        <Gantt rows={scheduled} today={today} data={data} blocked={blocked} canUpdate={canUpdate}
           revision={revision} focusTask={focusTask} submit={submit} />
         <details>
           <summary className="cursor-pointer font-semibold">{t("timeline")}</summary>

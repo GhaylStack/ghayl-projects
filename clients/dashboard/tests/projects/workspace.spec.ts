@@ -5,6 +5,55 @@ import { expect, test } from "@playwright/test";
 
 // Synthetic session and intercepted API calls. Exercise the real route, translations and role gates.
 for (const locale of ["ar-OM", "en-US"]) {
+  test(`Gantt zoom and Muscat date follow visible tasks in ${locale}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedAuthedSession(page, TEST_USER);
+    await installShellMocks(page);
+    await page.addInitScript(value => localStorage.setItem("GhaylProjects.dashboard.lng", value), locale);
+    await page.clock.setFixedTime(new Date("2026-12-12T20:00:00Z"));
+    const data = {
+      initiatives: [{ id: "a", title: "Access", owner: "Team" }],
+      projects: [{ id: "b", title: "Clinic", owner: "Lead", initiativeId: "a" }],
+      items: ["Past", "Today", "Future"].map((title, index) => ({
+        id: String(index + 1), title, owner: "Team", projectId: "b", due: "2026-12-" + (12 + index), done: false,
+      })),
+      notes: [],
+    };
+    await page.route("**/api/v1/identity/permissions", route =>
+      route.fulfill({ json: ["Permissions.Projects.Workspace.View"] }));
+    await page.route("**/api/v1/projects/units", route => route.fulfill({ json: [] }));
+    await page.route("**/api/v1/projects/workspace", route => route.fulfill({ json: { revision: 1, data } }));
+    await page.goto("/projects");
+    const chart = page.getByTestId("gantt");
+    await chart.locator("summary").press("Enter");
+    const marker = chart.getByTestId("gantt-today");
+    await expect(chart.getByRole("status")).toContainText("2026-12-13");
+    await expect(marker).toHaveCSS("position", "absolute");
+    const viewport = chart.getByRole("region");
+    const zoom = chart.getByRole("combobox", { name: /Timeline zoom|تكبير الجدول الزمني/ });
+    const width = await viewport.evaluate(box => box.scrollWidth);
+    await zoom.press("End");
+    await expect(zoom).toHaveValue("4");
+    expect(await viewport.evaluate(box => box.scrollWidth)).toBeGreaterThan(width * 2);
+    const jump = chart.getByRole("button", { name: /Show today|إظهار اليوم/ });
+    await jump.press("Enter");
+    await expect(marker).toBeInViewport();
+    expect(await viewport.evaluate(box => box.scrollLeft)).toBeGreaterThan(0);
+    expect(await page.locator("html").evaluate(root => root.scrollWidth <= innerWidth)).toBe(true);
+    const search = page.getByRole("searchbox");
+    await search.fill("Future");
+    await expect(chart.getByRole("status")).toContainText(/Before the displayed dates|قبل الفترة المعروضة/);
+    await expect(marker).toHaveCount(0);
+    await expect(jump).toHaveCount(0);
+    await search.fill("Past");
+    await expect(chart.getByRole("status")).toContainText(/After the displayed dates|بعد الفترة المعروضة/);
+    await search.fill("Today");
+    await expect(marker).toHaveJSProperty("offsetLeft", await marker.evaluate(el => Math.round(el.parentElement!.clientWidth / 2)));
+    await zoom.press("Home");
+    await expect(zoom).toHaveValue("1");
+    expect(await viewport.evaluate(box => box.scrollWidth)).toBe(width);
+  });
+
   test(`Projects view-only workspace in ${locale}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const permissions = ["Permissions.Projects.Workspace.View"];
