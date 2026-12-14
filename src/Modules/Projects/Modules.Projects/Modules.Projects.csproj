@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<RootNamespace>GhaylProjects.Modules.Projects</RootNamespace>
+		<AssemblyName>GhaylProjects.Modules.Projects</AssemblyName>
+		<NoWarn>$(NoWarn);CA1812</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\BuildingBlocks\Persistence\Persistence.csproj" />
+		<ProjectReference Include="..\..\..\BuildingBlocks\Web\Web.csproj" />
+        <ProjectReference Include="../../Identity/Modules.Identity.Contracts/Modules.Identity.Contracts.csproj" />
+        <ProjectReference Include="../../Organizations/Modules.Organizations.Contracts/Modules.Organizations.Contracts.csproj" />
+		<ProjectReference Include="..\Modules.Projects.Contracts\Modules.Projects.Contracts.csproj" />
+	</ItemGroup>
+
+</Project>

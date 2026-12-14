@@ -1,0 +1,17 @@
+{
+  "sha": "263e16f0b5200a35c98ca7a96da3eb05c3966746",
+  "counts": {
+    "Projects.Tests": 10,
+    "Architecture.Tests": 64,
+    "Integration.Tests": 35
+  },
+  "http": {
+    "TenantThemeTests": 12,
+    "ProjectsWorkspaceHttpTests": 7,
+    "TenantHeaderOverrideTests": 8,
+    "SessionTenantIsolationTests": 2,
+    "PermissionCacheInvalidationTests": 5,
+    "TenantThemeCacheTests": 1
+  },
+  "filter": "FullyQualifiedName~ProjectsWorkspaceHttpTests|FullyQualifiedName~TenantThemeCacheTests|FullyQualifiedName~TenantThemeTests|FullyQualifiedName~TenantHeaderOverrideTests|FullyQualifiedName~PermissionCacheInvalidationTests|FullyQualifiedName~SessionTenantIsolationTests"
+}

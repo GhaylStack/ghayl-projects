@@ -1,0 +1,9 @@
+using GhaylProjects.Modules.Files.Domain;
+
+namespace GhaylProjects.Modules.Files.Services;
+
+internal sealed class NoOpFileScanner : IFileScanner
+{
+    public ValueTask<ScanStatus> ScanAsync(string storageKey, CancellationToken cancellationToken = default)
+        => ValueTask.FromResult(ScanStatus.Clean);
+}
