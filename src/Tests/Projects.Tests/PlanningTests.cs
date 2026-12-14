@@ -137,4 +137,41 @@ public sealed class PlanningTests
         Assert.False(item.TryGetProperty("estimateHours", out _));
         Assert.Equal(JsonValueKind.Null, item.GetProperty("prerequisite").ValueKind);
     }
+
+    [Fact]
+    public void Batch_swaps_calendars_atomically_and_keeps_other_work_and_vacated_days()
+    {
+        var plan = Plan();
+        var task = TaskRequest(plan) with { Due = Sunday, EstimateHours = 4.01m };
+        Assert.True(plan.Manage(Calendar with { Title = "Team B", HoursPerDay = 5 }, "lead"));
+        var other = plan.Calendars[1].Id;
+        var tue = Sunday.AddDays(2);
+        Assert.True(plan.Update(task, "owner"));
+        Assert.True(plan.Update(task with { Start = tue, Due = tue, ResourceId = other, EstimateHours = 3 }, "owner"));
+        Assert.True(plan.Update(task with { Start = tue, Due = tue, ResourceId = other, EstimateHours = 2 }, "owner"));
+        var before = JsonSerializer.Serialize(plan);
+        var a = new ScenarioMove(plan.Items[0].Id, tue, tue, other);
+        var b = new ScenarioMove(plan.Items[1].Id, tue, tue, task.ResourceId);
+        var command = new ManageWorkspace(7, "scenario", "Swap", "Planner", Version: 1, Moves: [a, b]);
+        foreach (var invalid in new[] { a, b with { Id = Guid.NewGuid() }, b with { ResourceId = Guid.NewGuid() },
+            b with { Start = tue.AddDays(1) }, b with { Start = Sunday.AddDays(1), Due = Sunday.AddDays(1) } })
+            Assert.False(plan.Manage(command with { Moves = [a, invalid] }, "lead"));
+        Assert.False(plan.Manage(command with { Moves = [] }, "lead"));
+        Assert.False(plan.Manage(command with { Id = a.Id }, "lead"));
+        Assert.Equal(before, JsonSerializer.Serialize(plan));
+        Assert.True(plan.Manage(command, "lead"));
+        var saved = Assert.Single(plan.Scenarios);
+        Assert.Equal(2, saved.Moves!.Length);
+        Assert.Equal(0m, Assert.Single(saved.Loads, row => row.Date == Sunday).Hours);
+        var peak = Assert.Single(saved.Loads, row => row.Overloaded);
+        Assert.Equal(5m, peak.OriginalHours);
+        Assert.Equal(6.01m, peak.Hours);
+        Assert.Equal(9.01m, saved.Loads.Sum(row => row.Hours));
+        Assert.Equal(4.01m, plan.BuildLoads()![0].Hours);
+        Assert.Equal(Sunday, plan.Items[0].Due);
+        Assert.True(plan.Update(new(8, "complete", b.Id), "owner"));
+        Assert.False(plan.Manage(command with { Version = 2 }, "lead"));
+        var restored = JsonSerializer.Deserialize<Workspace>(JsonSerializer.Serialize(plan))!;
+        Assert.Equal(2, Assert.Single(restored.Scenarios).Moves!.Length);
+    }
 }

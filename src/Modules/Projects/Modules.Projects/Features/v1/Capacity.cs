@@ -14,14 +14,19 @@ internal sealed record ResourceCalendar(Guid Id, string Title, string Owner, Gui
     }
 }
 
-internal sealed record DailyLoad(Guid ResourceId, DateOnly Date, decimal Hours, decimal Capacity)
+internal sealed record DailyLoad(Guid ResourceId, DateOnly Date, decimal Hours, decimal Capacity, decimal? OriginalHours = null)
 {
     public bool Overloaded => Hours > Capacity;
 }
 
+internal sealed record ScenarioMove(Guid Id, DateOnly Start, DateOnly Due, Guid? ResourceId = null);
+internal sealed record ScenarioChange(Guid TaskId, string TaskTitle, Guid ResourceId, string ResourceTitle,
+    decimal EstimateHours, DateOnly Start, DateOnly Due, DateOnly? OriginalStart, DateOnly OriginalDue,
+    Guid OriginalResourceId, string OriginalResourceTitle);
+
 internal sealed record Scenario(string Title, string Owner, int Version, Guid TaskId, Guid ResourceId, decimal EstimateHours,
     DateOnly Start, DateOnly Due, DateOnly? OriginalStart, DateOnly OriginalDue, long BaseRevision,
-    string Actor, DateTimeOffset Recorded, DailyLoad[] Loads);
+    string Actor, DateTimeOffset Recorded, DailyLoad[] Loads, ScenarioChange[]? Moves = null);
 
 internal sealed partial class Workspace
 {
@@ -66,14 +71,15 @@ internal sealed partial class Workspace
             Calendars.Find(c => c.Id == resource)?.WorkingDays(start, due).Any() == true;
     }
 
-    internal DailyLoad[]? BuildLoads(WorkItem? alternative = null)
+    internal DailyLoad[]? BuildLoads(WorkItem? alternative = null, IReadOnlyDictionary<Guid, WorkItem>? moves = null)
     {
         if (Calendars.Count == 0) return [];
         var resources = Calendars.ToDictionary(c => c.Id);
         var hours = new Dictionary<(Guid Resource, DateOnly Date), decimal>();
         foreach (var live in Items)
         {
-            var task = alternative is not null && alternative.Id == live.Id ? alternative : live;
+            var task = alternative is not null && alternative.Id == live.Id ? alternative :
+                moves?.GetValueOrDefault(live.Id) ?? live;
             if (task.Done || task.ResourceId is not Guid id || task.EstimateHours is not decimal estimate ||
                 !resources.TryGetValue(id, out var calendar)) continue;
             if (alternative is not null && (id != alternative.ResourceId || task.Due < alternative.Start ||
@@ -102,8 +108,9 @@ internal sealed partial class Workspace
     {
         string title = command.Title.Trim();
         int version = 1 + (Scenarios.FindLast(s => string.Equals(s.Title, title, StringComparison.OrdinalIgnoreCase))?.Version ?? 0);
-        if (Scenarios.Count >= 100 || command.Version != version ||
-            command.Start is not DateOnly start || command.Due is not DateOnly due ||
+        if (Scenarios.Count >= 100 || command.Version != version) return false;
+        if (command.Moves is not null) return SaveBatch(command, actor, version, command.Moves);
+        if (command.Start is not DateOnly start || command.Due is not DateOnly due ||
             Items.Find(t => t.Id == command.Id) is not { Done: false, ResourceId: Guid resource, EstimateHours: decimal hours } task ||
             !CanEstimate(resource, hours, start, due)) return false;
 
@@ -111,6 +118,50 @@ internal sealed partial class Workspace
         if (loads is null) return false;
         Scenarios.Add(new(title, command.Owner.Trim(), version, task.Id, resource, hours, start, due,
             task.Start, task.Due, command.Revision, actor, DateTimeOffset.UtcNow, loads));
+        return true;
+    }
+
+    private bool SaveBatch(ManageWorkspace command, string actor, int version, ScenarioMove[] moves)
+    {
+        if (moves.Length is < 1 or > 1500 || command.Id.HasValue || command.Start.HasValue || command.Due.HasValue)
+            return false;
+
+        var tasks = Items.ToDictionary(t => t.Id);
+        var calendars = Calendars.ToDictionary(c => c.Id);
+        var replacements = new Dictionary<Guid, WorkItem>();
+        var changes = new List<ScenarioChange>();
+        var affected = new HashSet<(Guid Resource, DateOnly Date)>();
+        foreach (var move in moves)
+        {
+            if (move is null || !tasks.TryGetValue(move.Id, out var task) || task.Done ||
+                task.ResourceId is not Guid source || task.EstimateHours is not decimal hours ||
+                !calendars.TryGetValue(source, out var original)) return false;
+            var target = move.ResourceId ?? source;
+            if (!CanEstimate(target, hours, move.Start, move.Due) ||
+                !replacements.TryAdd(task.Id, task with { Start = move.Start, Due = move.Due, ResourceId = target }))
+                return false;
+
+            var proposed = calendars[target];
+            changes.Add(new(task.Id, task.Title, target, proposed.Title, hours, move.Start, move.Due,
+                task.Start, task.Due, source, original.Title));
+            foreach (var day in original.WorkingDays(task.Start ?? task.Due, task.Due)) affected.Add((source, day));
+            foreach (var day in proposed.WorkingDays(move.Start, move.Due)) affected.Add((target, day));
+            if (affected.Count > 25_000) return false;
+        }
+
+        // Substitute all tasks in one pass so a swap neither double-counts nor loses hours.
+        // Retain vacated days and untouched work sharing the affected calendars.
+        var before = BuildLoads()?.ToDictionary(l => (l.ResourceId, l.Date), l => l.Hours);
+        var after = BuildLoads(moves: replacements)?.ToDictionary(l => (l.ResourceId, l.Date), l => l.Hours);
+        if (before is null || after is null) return false;
+        var rows = affected.OrderBy(k => k.Date).ThenBy(k => k.Resource)
+            .Select(k => new DailyLoad(k.Resource, k.Date, after.GetValueOrDefault(k),
+                calendars[k.Resource].HoursPerDay, before.GetValueOrDefault(k))).ToArray();
+        // Mirror the first row for consumers of the original single-task contract.
+        var first = changes[0];
+        Scenarios.Add(new(command.Title.Trim(), command.Owner.Trim(), version, first.TaskId, first.ResourceId,
+            first.EstimateHours, first.Start, first.Due, first.OriginalStart, first.OriginalDue,
+            command.Revision, actor, DateTimeOffset.UtcNow, rows, changes.ToArray()));
         return true;
     }
 }

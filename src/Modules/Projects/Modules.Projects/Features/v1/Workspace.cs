@@ -12,7 +12,8 @@ internal sealed record ManageWorkspace(long Revision, string Action, string Titl
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly[]? DaysOff = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? Start = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? Due = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Version = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Version = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ScenarioMove[]? Moves = null);
 internal sealed record UpdateWorkspace(long Revision, string Action, Guid Id, string? Title = null,
     string? Owner = null, DateOnly? Due = null, Guid? Prerequisite = null, bool Milestone = false, string? Phase = null, DateOnly? Start = null, Guid? Member = null, Guid? Operation = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ResourceId = null,

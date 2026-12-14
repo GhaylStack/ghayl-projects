@@ -222,13 +222,30 @@ public sealed class ProjectsWorkspaceHttpTests(GhaylWebApplicationFactory factor
         foreach (var field in new[] { "initiatives", "portfolios", "projects", "items", "loads", "rollups" })
             JsonElement.DeepEquals(replay.GetProperty(field), committed.GetProperty(field)).ShouldBeTrue(field);
 
+        var permit = committed.GetProperty("items")[1].GetProperty("id").GetGuid();
+        var move = new { id = survey, start = "2026-12-16", due = "2026-12-17" };
+        var batch = new { revision = 9, operation = Guid.NewGuid(), action = "scenario", title = "Batch", owner,
+            version = 1, moves = new[] { move, move with { id = permit, due = "2026-12-16" } } };
+        (await lead.PostAsJsonAsync(write, batch with { moves = new[] { move, move } }))
+            .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        var changed = await CommitAsync(lead, write, batch);
+        var confirmation = await CommitAsync(lead, write, batch);
+        JsonElement.DeepEquals(changed, confirmation).ShouldBeTrue();
+        versions = changed.GetProperty("scenarios");
+        versions.GetArrayLength().ShouldBe(3);
+        versions[2].GetProperty("moves").GetArrayLength().ShouldBe(2);
+        versions[2].GetProperty("loads").EnumerateArray().Single(l => l.GetProperty("date").GetString() == "2026-12-16")
+            .GetProperty("hours").GetDecimal().ShouldBe(10m);
+        foreach (var key in new[] { "items", "loads", "rollups" })
+            JsonElement.DeepEquals(changed.GetProperty(key), committed.GetProperty(key)).ShouldBeTrue(key);
+
         var siblingData = (await admin.GetFromJsonAsync<JsonElement>($"{Prefix}/workspace?unit={sibling}")).GetProperty("data");
         foreach (var field in new[] { "calendars", "loads", "scenarios", "portfolios", "rollups" })
             siblingData.GetProperty(field).GetArrayLength().ShouldBe(0);
         (await admin.PostAsync($"/api/v1/organizations/units/{unit}/memberships/{membership}/end", null)).EnsureSuccessStatusCode();
         (await lead.GetAsync(read)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await lead.PostAsJsonAsync(write, scenario)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        var done = await CommitAsync(admin, update, new { revision = 9, operation = Guid.NewGuid(), action = "complete", id = survey });
+        var done = await CommitAsync(admin, update, new { revision = 10, operation = Guid.NewGuid(), action = "complete", id = survey });
         done.GetProperty("loads").GetArrayLength().ShouldBe(1);
         done.GetProperty("loads")[0].GetProperty("hours").GetDecimal().ShouldBe(4m);
         JsonElement.DeepEquals(done.GetProperty("scenarios"), versions).ShouldBeTrue();
