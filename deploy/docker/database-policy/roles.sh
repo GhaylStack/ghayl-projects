@@ -9,6 +9,16 @@ for secret in "$APP_SECRET" "$MIGRATOR_SECRET"; do
     fi
 done
 
+# Do not accept misspelled opt-ins or let a terminal consume the password prompts.
+case "${ADOPT_LEGACY:-false}" in
+    true|false) export ADOPT_LEGACY="${ADOPT_LEGACY:-false}" ;;
+    *) echo 'ADOPT_LEGACY must be true or false' >&2; exit 1 ;;
+esac
+if [ -t 0 ]; then
+    echo 'Run this one-shot service without a terminal' >&2
+    exit 1
+fi
+
 # psql hashes both passwords on the client. Keep them out of argv, SQL text and history.
 # This one-shot service must run without a terminal.
 printf '%s\n' "$MIGRATOR_SECRET" "$MIGRATOR_SECRET" "$APP_SECRET" "$APP_SECRET" |

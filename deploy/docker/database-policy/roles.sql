@@ -16,6 +16,10 @@ BEGIN
     IF current_database() <> 'ghaylprojects-db' OR current_user <> 'ghaylprojects' THEN
         RAISE EXCEPTION 'Expected dedicated Projects Compose database';
     END IF;
+    IF NOT EXISTS (SELECT FROM pg_database WHERE datname=current_database()
+                   AND datdba=current_user::regrole) THEN
+        RAISE EXCEPTION 'Expected a dedicated database owned by the bootstrap login';
+    END IF;
     FOREACH r IN ARRAY ARRAY['projects_migrator','projects_app'] LOOP
         IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = r) THEN
             EXECUTE format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS', r);
@@ -24,12 +28,22 @@ BEGIN
             SELECT FROM pg_roles WHERE rolname = r AND (
                 shobj_description(oid, 'pg_authid') IS DISTINCT FROM 'Ghayl Projects Compose role v1'
                 OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls OR NOT rolcanlogin
+                OR EXISTS (SELECT FROM pg_db_role_setting WHERE setrole=pg_roles.oid)
                 OR EXISTS (SELECT FROM pg_auth_members WHERE member = pg_roles.oid OR roleid = pg_roles.oid)
             )
         ) THEN
             RAISE EXCEPTION 'Unexpected role or membership for %. Stop and review before adopting.', r;
         END IF;
     END LOOP;
+
+    -- A managed login cannot double as a database owner, even on a reused cluster.
+    IF EXISTS (SELECT FROM pg_database WHERE datdba IN ('projects_app'::regrole,'projects_migrator'::regrole))
+       OR EXISTS (SELECT FROM pg_namespace WHERE nspowner='projects_app'::regrole)
+       OR EXISTS (SELECT FROM pg_class WHERE relowner='projects_app'::regrole)
+       OR EXISTS (SELECT FROM pg_proc WHERE proowner='projects_app'::regrole)
+    THEN
+        RAISE EXCEPTION 'Unexpected runtime ownership. Stop and review before adopting.';
+    END IF;
 
     -- Adopt only this product's namespaces on a dedicated instance, after operator opt-in.
     FOREACH s IN ARRAY namespaces LOOP

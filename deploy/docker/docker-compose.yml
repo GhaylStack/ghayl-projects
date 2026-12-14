@@ -310,7 +310,7 @@ services:
     image: ${COMPOSE_PROJECT_NAME}/admin:local
     restart: unless-stopped
     depends_on:
-      migrator: { condition: service_completed_successfully }
+      db-grants: { condition: service_completed_successfully }
     environment:
       GHAYL_API_URL: ${GHAYL_API_URL:-${FSH_API_URL:?GHAYL_API_URL is required}}
       GHAYL_DASHBOARD_URL: ${GHAYL_DASHBOARD_URL:-${FSH_DASHBOARD_URL}}
@@ -327,7 +327,7 @@ services:
     image: ${COMPOSE_PROJECT_NAME}/dashboard:local
     restart: unless-stopped
     depends_on:
-      migrator: { condition: service_completed_successfully }
+      db-grants: { condition: service_completed_successfully }
     environment:
       GHAYL_API_URL: ${GHAYL_API_URL:-${FSH_API_URL}}
       GHAYL_DEFAULT_TENANT: ${GHAYL_DEFAULT_TENANT:-${FSH_DEFAULT_TENANT:-root}}
