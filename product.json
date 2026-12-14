@@ -12,7 +12,7 @@
   "unit_project": "Projects.Tests",
   "e2e_test": "tests/projects/workspace.spec.ts",
   "integration_filter": "FullyQualifiedName~ProjectsWorkspaceHttpTests",
-  "stage": "development-preview",
+  "stage": "released",
   "execution": {
     "model": "gpt-6.3-astra",
     "reasoning_effort": "medium",
