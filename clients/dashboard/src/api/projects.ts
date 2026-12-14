@@ -5,6 +5,8 @@ export type Calendar = Named & { weekdays: number[]; hoursPerDay: number; daysOf
 export type Load = { resourceId: string; date: string; hours: number; capacity: number; overloaded: boolean; originalHours?: number };
 type Estimate = { resourceId?: string; estimateHours?: number };
 type Move = { id: string; start: string; due: string; resourceId?: string };
+export type ScheduleMove = { id: string; originalStart?: string | null; originalDue: string; start: string; due: string };
+export type SchedulePlan = { moves: ScheduleMove[]; problem?: "missing" | "cycle" | "locked" | "calendar" | "capacity" | null };
 type Scenario = {
   moves?: Array<{ taskId: string; taskTitle: string; resourceId: string; resourceTitle: string;
     originalResourceId: string; originalResourceTitle: string; originalStart?: string; originalDue: string;
@@ -30,6 +32,7 @@ export type Data = {
   notes: { projectId: string; health: "onTrack" | "atRisk"; note: string; next?: string; riskOwner?: string; review?: string; author: string; recorded: string }[];
 };
 export type Edit =
+  | { route: "update"; action: "reschedule"; id: string; approvedMoves: ScheduleMove[] }
   | { route: "manage"; action: "portfolio" | "movePortfolio" | "assignPortfolio"; id?: string; parent?: string; title: string; owner: string }
   | (Omit<Calendar, "id"> & { route: "manage"; action: "calendar"; id?: string })
   | (Pick<Scenario, "title" | "owner" | "version"> & { route: "manage"; action: "scenario"; moves: Move[] })
@@ -44,6 +47,10 @@ const base = "/api/v1/projects";
 export const readUnits = () => apiFetch<{ id: string; name: string; arabicName?: string }[]>(base + "/units");
 const scope = (unit: string) => unit ? "?unit=" + encodeURIComponent(unit) : "";
 export const readWorkspace = (unit: string) => apiFetch<ResponseData>(base + "/workspace" + scope(unit));
+export const previewSchedule = (unit: string, revision: number, id: string) =>
+  apiFetch<SchedulePlan>(base + "/reschedule-preview" + scope(unit), {
+    method: "POST", cache: "no-store", body: JSON.stringify({ revision, id }),
+  });
 
 export function saveWorkspace({ unit, revision, edit, operation }: { unit: string; operation: string; revision: number; edit: Edit }) {
   const { route, ...payload } = edit;

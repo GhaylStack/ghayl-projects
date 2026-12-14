@@ -5,7 +5,7 @@ import { useAuth } from "@/auth/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError } from "@/lib/api-client";
-import { readUnits, readWorkspace, saveWorkspace, type Edit, type Item } from "@/api/projects";
+import { previewSchedule, readUnits, readWorkspace, saveWorkspace, type Edit, type Item } from "@/api/projects";
 
 import { choice, layout, field, panel } from "./fields";
 import { Gantt } from "./gantt";
@@ -113,7 +113,7 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
     } });
   };
   const invalidPlan = save.error instanceof ApiRequestError && [400, 422].includes(save.error.status) &&
-    (["calendar", "portfolio", "movePortfolio", "assignPortfolio", "scenario"].includes(save.variables?.edit.action ?? "") ||
+    (["calendar", "portfolio", "movePortfolio", "assignPortfolio", "scenario", "reschedule"].includes(save.variables?.edit.action ?? "") ||
       !!(save.variables && "resourceId" in save.variables.edit));
   const feedback = save.isError ? (
     <div className={panel} role="alert" tabIndex={-1} ref={node => { node?.focus(); }}>
@@ -245,6 +245,14 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
           <Button variant="outline" disabled={query.isFetching || save.isPending} onClick={() => void download()}>{t("export")}</Button>
         </div>
         <Gantt rows={scheduled} today={today} data={data} blocked={blocked} canUpdate={canUpdate}
+          preview={async id => {
+            try { return await previewSchedule(unit, revision, id); }
+            catch (error) {
+              refreshUnitsOnDenial(error);
+              if (error instanceof ApiRequestError && [403, 409].includes(error.status)) void query.refetch();
+              throw error;
+            }
+          }}
           revision={revision} focusTask={focusTask} submit={submit} />
         <details>
           <summary className="cursor-pointer font-semibold">{t("timeline")}</summary>

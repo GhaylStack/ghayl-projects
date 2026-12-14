@@ -1,14 +1,17 @@
 import { useRef, useState, type FormEventHandler } from "react";
 import { useTranslation } from "react-i18next";
+import { useMutation } from "@tanstack/react-query";
+import { ApiRequestError } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { Data, Edit, Item } from "@/api/projects";
+import type { Data, Edit, Item, SchedulePlan } from "@/api/projects";
 import { choice, field, layout } from "./fields";
 
 type Props = {
   today: string;
   rows: Item[]; data: Data; revision: number; blocked: boolean; canUpdate: boolean;
   focusTask: (task: Item) => void;
+  preview: (id: string) => Promise<SchedulePlan>;
   submit: (build: (form: FormData) => Edit) => FormEventHandler<HTMLFormElement>;
 };
 
@@ -26,7 +29,7 @@ export function Gantt(props: Props) {
   </details>;
 }
 
-function Schedule({ rows, today, data, revision, blocked, canUpdate, focusTask, submit }: Props) {
+function Schedule({ rows, today, data, revision, blocked, canUpdate, focusTask, submit, preview }: Props) {
   const { t, i18n } = useTranslation("projects");
   const [selected, select] = useState("");
   const [zoom, setZoom] = useState(1);
@@ -133,6 +136,8 @@ function Schedule({ rows, today, data, revision, blocked, canUpdate, focusTask, 
       {prior ? <button type="button" className="ms-3 underline" onClick={() => focusTask(prior)}>
         {prior.done ? t("dependency") : t("blocked")} · <bdi>{prior.title} — {prior.owner}</bdi>
       </button> : item.prerequisite && <p>{t("restricted")}</p>}
+      {canUpdate && data.items.some(r => r.prerequisite === item.id) &&
+        <Reschedule anchor={item.id} data={data} blocked={blocked} preview={preview} submit={submit} />}
       {editing && <>
         <form className={layout} onSubmit={submit(f => ({
           route: "update", action: "revise", id: item.id, title: item.title, owner: item.owner, phase: item.phase,
@@ -158,4 +163,47 @@ function Schedule({ rows, today, data, revision, blocked, canUpdate, focusTask, 
       </>}
     </div>}
   </>;
+}
+
+function Reschedule({ anchor, data, blocked, preview, submit }: Pick<Props, "data" | "blocked" | "preview" | "submit"> & { anchor: string }) {
+  const { t } = useTranslation("projects");
+  const check = useMutation({ mutationFn: () => preview(anchor), gcTime: 0, retry: false });
+  const plan = check.data;
+  const items = new Map(data.items.map(item => [item.id, item]));
+  const projects = new Map(data.projects.map(project => [project.id, project.title]));
+  const problem = plan?.problem ?? (plan?.moves.some(move => {
+    const item = items.get(move.id);
+    return !item || !projects.has(item.projectId) || item.due !== move.originalDue ||
+      (item.start ?? null) !== (move.originalStart ?? null);
+  }) ? "missing" : null);
+  const messages = { missing: "restricted", cycle: "shiftCycle", locked: "shiftLocked", calendar: "shiftCalendar", capacity: "shiftCapacity" } as const;
+  const status = check.error instanceof ApiRequestError ? check.error.status : 0;
+  return <div className="grid min-w-0 gap-2 rounded-md border p-3">
+    <p className="text-sm">{t("shiftHint")}</p>
+    <Button type="button" variant="outline" className="justify-self-start"
+      disabled={blocked || check.isPending} onClick={() => check.mutate()}>{t("shiftPreview")}</Button>
+    {check.isPending && <p role="status">{t("loading")}</p>}
+    {check.isError && <p role="alert">{t(status === 409 ? "conflict" : status === 403 ? "denied" : "loadFailed")}</p>}
+    {problem && <p role="alert">{t(messages[problem])}</p>}
+    {plan && !problem && (!plan.moves.length ? <p role="status">{t("shiftNone")}</p> :
+      <form className="grid min-w-0 gap-2" onSubmit={submit(() => ({
+        route: "update", action: "reschedule", id: anchor, approvedMoves: plan.moves,
+      }))}>
+        <p role="status">{t("shiftCount")} · {plan.moves.length}</p>
+        <ol className="list-decimal space-y-2 ps-5">
+          {plan.moves.map(move => {
+            const task = items.get(move.id)!;
+            return <li key={move.id}>
+              <bdi>{projects.get(task.projectId)}</bdi> · <strong><bdi>{task.title}</bdi></strong> · <bdi>{task.owner}</bdi>
+              <p>{t("shiftBefore")} <bdi dir="ltr">{move.originalStart ?? move.originalDue} – {move.originalDue}</bdi></p>
+              <p>{t("shiftAfter")} <bdi dir="ltr">{move.start} – {move.due}</bdi></p>
+            </li>;
+          })}
+        </ol>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={blocked}>{t("shiftApply")}</Button>
+          <Button type="button" variant="outline" onClick={() => check.reset()}>{t("shiftDiscard")}</Button>
+        </div>
+      </form>)}
+  </div>;
 }

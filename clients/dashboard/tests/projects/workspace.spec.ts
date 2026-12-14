@@ -5,6 +5,66 @@ import { expect, test } from "@playwright/test";
 
 // Synthetic session and intercepted API calls. Exercise the real route, translations and role gates.
 for (const locale of ["ar-OM", "en-US"]) {
+  test(`Gantt dependent dates require a complete approved preview in ${locale}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedAuthedSession(page, TEST_USER);
+    await installShellMocks(page);
+    await page.addInitScript(value => localStorage.setItem("GhaylProjects.dashboard.lng", value), locale);
+    const data = {
+      initiatives: [{ id: "a", title: "Access", owner: "Team" }],
+      projects: ["Clinic", "Survey"].map(title => ({ id: title, title, owner: "Lead", initiativeId: "a" })),
+      calendars: [{ id: "r", title: "Crew", owner: "Team", hoursPerDay: 8, weekdays: [0, 1, 2, 3, 4], daysOff: [] }],
+      items: ["Anchor", "Review", "Publish"].map((title, i, names) => ({
+        id: title, title, owner: "Team", projectId: i ? "Survey" : "Clinic", due: "2026-12-17", done: false,
+        prerequisite: names[i - 1] ?? null, resourceId: "r", estimateHours: 2,
+      })),
+      notes: [],
+    };
+    const moves = ["Review", "Publish"].map((id, index) => ({ id, originalDue: "2026-12-17",
+      start: "2026-12-" + (20 + index), due: "2026-12-" + (20 + index) }));
+    const writes: unknown[] = [];
+    let previews = 0;
+    await page.route("**/api/v1/identity/permissions", route => route.fulfill({ json: [
+      "Permissions.Projects.Workspace.View", "Permissions.Projects.Workspace.Update",
+    ] }));
+    await page.route("**/api/v1/projects/units", route => route.fulfill({ json: [] }));
+    await page.route("**/api/v1/projects/workspace", route => route.fulfill({ json: { revision: 3, data } }));
+    await page.route("**/api/v1/projects/reschedule-preview", route => {
+      expect(route.request().postDataJSON()).toEqual({ id: "Anchor", revision: 3 });
+      previews++;
+      return route.fulfill({ json: previews === 1 ? { problem: "capacity", moves: [] } :
+        previews === 2 ? { moves: [moves[0], { ...moves[1], id: "missing" }] } : { moves } });
+    });
+    await page.route("**/api/v1/projects/update", route => {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({ status: 409, json: { title: "Revision" } });
+    });
+    await page.goto("/projects");
+    const chart = page.getByTestId("gantt");
+    await chart.locator("summary").press("Enter");
+    await chart.getByRole("button", { name: /^Anchor/ }).press("Enter");
+    const preview = chart.getByRole("button", { name: /Preview dependent dates|معاينة مواعيد المهام التابعة/ });
+    const approve = chart.getByRole("button", { name: /Approve and save all|اعتماد الكل وحفظه/ });
+    await preview.press("Enter");
+    await expect(chart.getByRole("alert")).toContainText(/capacity|الطاقة/);
+    await expect(approve).toHaveCount(0);
+    await preview.press("Enter");
+    await expect(chart.getByRole("alert")).toContainText(/unavailable|غير متاحة/);
+    await expect(approve).toHaveCount(0);
+    await preview.press("Enter");
+    await expect(chart.getByRole("listitem")).toHaveCount(2);
+    await expect(chart.getByRole("listitem").last()).toContainText("2026-12-21");
+    await expect(chart.getByRole("listitem").last()).toContainText("Survey");
+    await chart.getByRole("button", { name: /Discard preview|إلغاء المعاينة/ }).press("Enter");
+    await expect(approve).toHaveCount(0);
+    expect(writes).toEqual([]);
+    await preview.press("Enter");
+    await approve.press("Enter");
+    await expect(approve).toBeDisabled();
+    await expect(page.getByRole("alert").first()).toContainText(/Another change|تعديل آخر/);
+    expect(writes).toEqual([{ revision: 3, operation: expect.any(String), action: "reschedule", id: "Anchor", approvedMoves: moves }]);
+  });
+
   test(`Gantt zoom and Muscat date follow visible tasks in ${locale}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await seedAuthedSession(page, TEST_USER);
