@@ -42,3 +42,6 @@ site/docs/assets/*.txt text eol=lf
 site/docs/assets/*.md text eol=lf
 site/docs/assets/LICENSE text eol=lf
 site/docs/assets/NOTICE text eol=lf
+
+# Preserve package notices verbatim across checkouts and image builds.
+clients/*/public/THIRD-PARTY-NOTICES.txt -text -whitespace
