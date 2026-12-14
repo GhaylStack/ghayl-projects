@@ -1,6 +1,6 @@
 # Ghayl Projects · غيل للمشاريع
 
-[جرّب في المتصفّح](https://ghaylstack.github.io/ghayl-projects/#tour) · [Try in browser](https://ghaylstack.github.io/ghayl-projects/index.en.html#tour) · [المصدر · Source ZIP](https://github.com/GhaylStack/ghayl-projects/archive/refs/heads/codex/ghayl-experience.zip)
+[جرّب في المتصفّح](https://ghaylstack.github.io/ghayl-projects/#tour) · [Try in browser](https://ghaylstack.github.io/ghayl-projects/index.en.html#tour) · [المصدر · Source ZIP](https://github.com/GhaylStack/ghayl-projects/archive/refs/heads/preview.zip)
 
 ## العربية
 
