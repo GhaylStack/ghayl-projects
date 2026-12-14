@@ -5,6 +5,43 @@ import { expect, test } from "@playwright/test";
 
 // Synthetic session and intercepted API calls. Exercise the real route, translations and role gates.
 for (const locale of ["ar-OM", "en-US"]) {
+  test(`Trace blockers through multiple projects without exposing unavailable links in ${locale}`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 812 });
+    await seedAuthedSession(page, TEST_USER);
+    await installShellMocks(page);
+    await page.addInitScript(value => localStorage.setItem("GhaylProjects.dashboard.lng", value), locale);
+    const item = (id: string, prerequisite: string | null, projectId = "Office", done = false) =>
+      ({ id, title: id, projectId, owner: "فريق", due: "2030-02-01", done, prerequisite });
+    const data = {
+      initiatives: [{ id: "a", title: "Access", owner: "Team" }],
+      projects: ["Office", "Clinic"].map(title => ({ id: title, title, owner: "Lead", initiativeId: "a" })),
+      items: [item("Small", "Survey"), item("Survey", null), item("Publish", "Review"), item("Review", "Permit"),
+        item("License", "Permit"), item("Permit", "Ready", "Clinic"), item("Ready", null, "Clinic", true),
+        item("Unavailable", "outside-scope"), item("CycleA", "CycleB"), item("CycleB", "CycleA")],
+      notes: [],
+    };
+    await page.route("**/api/v1/identity/permissions", route => route.fulfill({ json: ["Permissions.Projects.Workspace.View"] }));
+    await page.route("**/api/v1/projects/units", route => route.fulfill({ json: [] }));
+    await page.route("**/api/v1/projects/workspace", route => route.fulfill({ json: { revision: 3, data } }));
+    await page.goto("/projects");
+    await page.getByRole("searchbox").fill("Publish");
+    const review = page.getByTestId("blockers");
+    await review.locator(":scope > summary").press("Enter");
+    await expect(review.getByRole("status")).toContainText("(3)");
+    await expect(review).not.toContainText("outside-scope");
+    const roots = review.locator(":scope > ol > li");
+    await expect(roots).toHaveCount(2);
+    await expect(roots.first()).toContainText("Permit");
+    await expect(roots.last()).toContainText("Survey");
+    await roots.first().locator("summary").press("Enter");
+    await expect(roots.first().getByRole("listitem")).toHaveCount(3);
+    await expect(roots.first()).toContainText("Publish");
+    await roots.first().getByRole("button", { name: /Permit/ }).press("Enter");
+    await expect(page.locator("#task-Permit")).toBeFocused();
+    await expect(page.getByRole("searchbox")).toHaveValue("");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
   test(`Gantt dependent dates require a complete approved preview in ${locale}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await seedAuthedSession(page, TEST_USER);

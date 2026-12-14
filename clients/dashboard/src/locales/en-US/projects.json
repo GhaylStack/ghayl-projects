@@ -1,4 +1,9 @@
 {
+  "blockerReview": "Trace blockers across projects",
+  "blockerHelp": "All projects in this workspace, regardless of task filters. The first unfinished task in each chain is listed by the number of tasks waiting on it, including indirect dependencies.",
+  "noBlockers": "No tasks are waiting on prerequisites.",
+  "unresolvedChains": "Tasks with an incomplete or circular chain ({{number}}). Reload the workspace to check the links.",
+  "affectedTasks": "Waiting tasks ({{number}})",
   "loading": "Loading workspace…",
   "denied": "You need permission to view this workspace.",
   "loadFailed": "Could not open the workspace. Check your access and connection.",

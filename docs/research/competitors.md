@@ -1,5 +1,11 @@
 # Ghayl Projects | غيل للمشاريع
 
+## Dependency review · 14 December 2026
+
+The [OpenProject Gantt guide](https://www.openproject.org/docs/user-guide/gantt-chart/) describes lines between predecessor and follower and scheduling rules for overlaps. Our review asks a different question before changing dates. Which unfinished prerequisite holds up the most work? The dashboard ranks shared roots and counts each waiting task once, including indirect dependencies. This list gives no estimate of the critical path or delivery delay. Documentation review only.
+
+تشرح وثائق OpenProject روابط المتطلبات وقواعد معالجة التداخل الزمني. يرتّب غيل المتطلبات السابقة حسب عدد المهام المنتظرة مباشرةً أو عبر مهام أخرى. لا تقدّر القائمة مدة التأخير أو المسار الحرج. استندت المقارنة إلى الوثائق فقط.
+
 Product discovery · 13 December 2026 · Proposed scope and release tests
 
 ## Decision

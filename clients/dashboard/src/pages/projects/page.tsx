@@ -9,6 +9,7 @@ import { previewSchedule, readUnits, readWorkspace, saveWorkspace, type Edit, ty
 
 import { choice, layout, field, panel } from "./fields";
 import { Gantt } from "./gantt";
+import { Blockers } from "./blockers";
 import { Planning, EstimateFields } from "./planning";
 
 const muscatDay = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Muscat" }).format(new Date());
@@ -198,6 +199,7 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
     </details>}
     <Planning download={() => void download(true)} data={data} canManage={canManage} blocked={blocked} submit={submit} unit={unit} />
     {!project ? <p>{t("empty")}</p> : <>
+      <Blockers data={data} today={today} focusTask={focusTask} />
       <section className={panel}>
         <label>{t("project")}<select className={choice} value={project.id} onChange={e => { select(e.target.value); find(""); edit(""); }}>
           {data.projects.map(p => <option value={p.id} key={p.id}>{p.title} · {p.owner}</option>)}

@@ -10,6 +10,15 @@ Open **Ghayl Projects** at `/projects` in the organization dashboard. Check **Po
 4. Publish **At risk** with “Permit pending”, an owner, review date and next action. Each note retains its author and time. The newest assessment stays visible at 100% completion. Until the first report, health reads **No report yet**.
 5. Open **Initiative report**. One complete task in one project and nine open tasks in another yield 1/10 (10%). Empty projects show no percentage. Select blocked or overdue counts to see the relevant tasks.
 
+## Find the work holding up several projects
+
+Open **Trace blockers across projects** with View access. It covers the selected workspace, including projects outside the current initiative. A task search or status filter does not change this list.
+
+1. In a test portfolio, create “Permit” in one project. In another, make “Review” and “License” depend on Permit, then make “Publish” depend on Review.
+2. Find Permit and expand **Waiting tasks (3)**. Two tasks depend directly on Permit and one depends on it through Review. Each appears once. The first unfinished prerequisites with the most waiting tasks appear first. Earlier due dates break ties.
+3. Tab to a task and press Enter. The dashboard switches projects if needed, clears the current task filters and focuses its card. Save outstanding edits before navigating. The saved filter preference stays on the device.
+4. After Permit is complete, Review and License can start. Publish still waits on Review. The report never changes dates or marks a task complete. If a chain is incomplete or circular, reload the workspace and inspect the links before acting.
+
 ## Plan and measure
 
 Change a milestone’s due date by three days. The task and keyboard-accessible timeline retain the original date and show the variance. A start after the due date is invalid. Phases are task labels. The timeline orders tasks by due date without automatically rescheduling successors.
