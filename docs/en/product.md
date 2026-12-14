@@ -32,7 +32,15 @@ Allow 0.01 to 24 hours per working day and up to 366 distinct dates off per cale
 
 Under **What-if scenarios**, select the second open, estimated task. Enter “Clinic cover”, an owner and both proposed dates. Try the original Sunday first and choose **Save simulation**. Repeat with the same name and set both dates to Tuesday `2026-12-15`. Expand versions 1 and 2. The second snapshot shows 5 hours on Tuesday without overload. The live Sunday workload still reads 10 hours.
 
-Each version tests one task on its existing resource. Its table covers that resource during the proposed interval. It keeps the original and proposed dates and the source workspace revision. It does not change committed dates, prerequisites or the hierarchy. To adopt a proposal, edit the live task separately and check the daily workload again.
+To test a joint move, choose **Add another task**. Pick each task once. Set the proposed dates for each and keep its existing resource or choose another calendar. For example, move both five-hour tasks to Tuesday. Saving records one version showing the vacated Sunday at zero hours and Tuesday at ten against eight. Other work sharing either day still counts. A duplicate, closed or unavailable task, or a range with no working day rejects the entire version.
+
+The comparison covers the affected working dates on both the original and proposed calendars. Single-task simulations that keep the existing calendar show the proposed interval. It keeps the original and proposed dates and the source workspace revision. It does not change committed dates, prerequisites or the hierarchy. To adopt a proposal, edit the live task separately and check the daily workload again.
+
+## Edit the schedule
+
+Open **Gantt chart** after choosing a project. Search and status filters affect the bars. The horizontal axis runs left to right in either language. A task with no start occupies its due day. A diamond marks a milestone and lines connect visible prerequisites. Tab to a bar and press Enter to inspect its baseline, dates and status. Follow the predecessor link to open a task outside the current view.
+
+With Update access, choose **Save dates** or **Save prerequisite** on an unfinished task. These are separate live edits. A changed date keeps the baseline. Successors retain their dates. A stale edit requires a reload. The text timeline remains available.
 
 ## Nested portfolios and permissions
 
@@ -64,7 +72,7 @@ For planning writes, include the action, title and owner. Use the following fiel
 | --- | --- |
 | `calendar` | `weekdays` (Sunday 0 to Saturday 6), `hoursPerDay`, `daysOff` (ISO dates). Include the calendar `id` to edit. |
 | `item`, `revise` | Set `resourceId` and `estimateHours` together. On revision, omitting both retains the estimate. Set hours to 0 without a resource to remove it. |
-| `scenario` | Task `id`, `start`, `due` and next `version` for that title, beginning at 1. |
+| `scenario` | Next `version` for the title, beginning at 1. Send either task `id`, `start`, `due` or a `moves` array with those fields per task and optional `resourceId`. The array uses distinct open estimated tasks and up to 25,000 affected resource days. |
 | `portfolio`, `movePortfolio`, `assignPortfolio` | `parent` is the destination portfolio or null. Omit `id` to create. Use the portfolio ID to move or initiative ID to assign. |
 
 Send the current revision and a fresh operation UUID per edit. Retry an ambiguous response with the identical command, actor, scope and UUID. A matching replay returns the current view. A stale revision or conflicting reuse returns 409. Reload before reapplying. A rule violation returns 422. Access denial returns 403. The database stores actor, timestamp, previous and resulting record with the revision in one transaction. See [limits](known-limitations.md) and [migration and recovery](deployment.md).

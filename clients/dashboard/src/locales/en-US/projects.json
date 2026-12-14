@@ -84,7 +84,7 @@
   "within": "Within capacity",
   "overloadDays": "Days over capacity",
   "whatIf": "What-if scenarios",
-  "whatIfHint": "Try new dates without changing the schedule. Reuse a scenario name to save another version.",
+  "whatIfHint": "Choose each open task once. Test new dates or calendars together without changing the live plan. Reuse the name to save another version.",
   "estimateFirst": "Choose a resource calendar and estimate hours on an open task to try new dates.",
   "scenarioName": "Scenario name",
   "simulate": "Save simulation",
@@ -107,5 +107,15 @@
   "exportPlan": "Export entire plan (JSON)",
   "previousDays": "Previous days",
   "moreDays": "Next days",
-  "capacityHint": "Open tasks share their estimated hours across working days. Allow at least one working day within a span of up to 366 days. The plan supports 25,000 resource days."
+  "capacityHint": "Open tasks share their estimated hours across working days. Allow at least one working day within a span of up to 366 days. The plan supports 25,000 resource days.",
+  "gantt": "Gantt chart",
+  "ganttHint": "Time runs left to right. Lines join visible prerequisites to their successors. Select a bar for dates, status and links. A diamond marks a milestone.",
+  "calendarDays": "days",
+  "openTask": "Go to task",
+  "saveDates": "Save dates",
+  "saveDependency": "Save prerequisite",
+  "addMove": "Add another task",
+  "removeMove": "Remove last task",
+  "keepResource": "Keep current calendar",
+  "beforeHours": "Before (h)"
 }

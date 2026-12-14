@@ -1,6 +1,6 @@
 # Projects closure review
 
-The [scope study](research/competitors.md) and [PR 1 matrix](https://github.com/GhaylStack/ghayl-projects/blob/e81ca63470f164445c6a8586b43309f14b0634d9/FEATURE-MATRIX.md) define the first ten rows in order. The owner included the deferred forecasting row in this review. Its four independently testable parts appear as PRJ-11 through PRJ-14. A relationship crosses project and grouping boundaries only within the same authorized workspace. A group is not a grant. Each task has at most one predecessor. The dated timeline has text links. No freeform Gantt editor, automatic rescheduling or multi-predecessor graph is implied.
+The [scope study](research/competitors.md) and [PR 1 matrix](https://github.com/GhaylStack/ghayl-projects/blob/e81ca63470f164445c6a8586b43309f14b0634d9/FEATURE-MATRIX.md) define the first ten rows in order. The owner included the deferred forecasting row in this review. Its four independently testable parts appear as PRJ-11 through PRJ-14. A relationship crosses project and grouping boundaries only within the same authorized workspace. A group is not a grant. Each task has at most one predecessor. The Gantt chart opens a date and dependency editor alongside the text timeline. Editing does not reschedule successors or change the one-predecessor limit.
 
 ## Load protocol registered before measurement
 
@@ -12,7 +12,7 @@ For each phase issue 25 serialized reads in each of four concurrent authenticate
 
 Calendars use Sunday 0 through Saturday 6, 0.01 to 24 hours per workday and up to 366 unique dates off. A task with an estimate must reference an available calendar. Distribute hundredths of an hour evenly over up to 366 inclusive dates, assigning the remainder to earlier working days. A missing start uses the due date. Keep estimates at or below 10,000 hours. Reject schedules without working days. Active work consumes capacity. Completed tasks release it and retain their original estimate for portfolio totals.
 
-Each simulation version moves one estimated task in a snapshot of the affected resource on the proposed interval. Use the next integer version for the same scenario title. Compare the stored daily rows with the committed workload. No live rescheduling occurs. Historical versions remain even after completion. Workspace limits include 100 calendars, 100 scenario versions, 100 nested groups, 25,000 distinct live resource-days and the pre-existing four-million-character JSON cap. More than one limit can apply to a change.
+A version can test multiple estimated tasks and calendars together. The snapshot compares both schedules across all affected working dates. Use the next integer version for the same scenario title. Compare the stored daily rows with the committed workload. No live rescheduling occurs. Historical versions remain even after completion. Workspace limits include 100 calendars, 100 scenario versions, 100 nested groups, 25,000 distinct live resource-days and the pre-existing four-million-character JSON cap. More than one limit can apply to a change.
 
 ## Verification
 

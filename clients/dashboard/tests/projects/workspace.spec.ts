@@ -189,3 +189,84 @@ for (const [locale, theme] of [["en-US", "dark"], ["ar-OM", "light"]]) {
     await expect(calendar.locator("[name=title]")).toHaveValue("New");
   });
 }
+
+for (const locale of ["en-US", "ar-OM"]) {
+  test("Keyboard Gantt dates, dependency and joint workload in " + locale, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedAuthedSession(page, TEST_USER);
+    await installShellMocks(page);
+    await page.addInitScript(l => localStorage.setItem("GhaylProjects.dashboard.lng", l), locale);
+    const permissions = ["View", "Manage", "Update"].map(p => "Permissions.Projects.Workspace." + p);
+    const tasks = ["Survey", "Permit"].map((title, i) => ({
+      title, id: String(i), owner: "Crew", projectId: "p", resourceId: "r", estimateHours: 5, done: false,
+      start: i ? "2028-03-02" : "2028-02-28", due: i ? "2028-03-02" : "2028-03-01",
+      baseline: i ? "2028-03-02" : "2028-03-01", prerequisite: null, milestone: !!i,
+    }));
+    const data = {
+      initiatives: [{ id: "i", title: "Health", owner: "Crew" }],
+      projects: [{ id: "p", title: "Clinic", owner: "Crew", initiativeId: "i" }],
+      calendars: [{ id: "r", title: "Clinic team", owner: "Crew", hoursPerDay: 8, weekdays: [0, 1, 2, 3, 4], daysOff: [] }],
+      items: tasks, notes: [], scenarios: [] as object[],
+    };
+    let revision = 0;
+    const snapshot = () => ({ revision, data });
+    await page.route("**/api/v1/identity/permissions", route => route.fulfill({ json: permissions }));
+    await page.route("**/api/v1/projects/units", route => route.fulfill({ json: [] }));
+    await page.route("**/api/v1/projects/workspace", route => route.fulfill({ json: snapshot() }));
+    await page.route("**/api/v1/projects/update", route => {
+      const body = route.request().postDataJSON();
+      expect(body.revision).toBe(revision);
+      expect(body.operation).toBeTruthy();
+      if (body.action === "revise") {
+        expect(body).toMatchObject({ id: "1", start: "2028-03-02", due: "2028-03-05", estimateHours: 5, resourceId: "r" });
+        tasks[1].due = body.due;
+      } else {
+        expect(body).toMatchObject({ action: "link", id: "1", prerequisite: "0" });
+        tasks[1].prerequisite = body.prerequisite;
+      }
+      revision++;
+      return route.fulfill({ json: snapshot() });
+    });
+    await page.route("**/api/v1/projects/manage", route => {
+      const body = route.request().postDataJSON();
+      expect(body).toMatchObject({ action: "scenario", version: 1, revision: 2,
+        moves: tasks.map(task => ({ id: task.id, start: "2028-03-05", due: "2028-03-05" })) });
+      data.scenarios.push({ ...body, baseRevision: revision++, recorded: "2028-02-01T00:00:00Z", actor: "Lead",
+        moves: tasks.map((task, i) => ({ ...body.moves[i], taskId: task.id, taskTitle: task.title,
+          resourceId: "r", resourceTitle: "Clinic team", originalResourceTitle: "Clinic team",
+          originalDue: task.due, estimateHours: 5 })),
+        loads: [{ resourceId: "r", date: "2028-03-05", originalHours: 2.5, hours: 10, capacity: 8, overloaded: true }] });
+      return route.fulfill({ json: snapshot() });
+    });
+    await page.goto("/projects");
+    const chart = page.getByTestId("gantt");
+    await chart.locator("summary").press("Enter");
+    await expect(chart.getByRole("button", { name: /^Survey/ })).toHaveAccessibleName(/2028-03-01 3 /);
+    await chart.getByRole("button", { name: /^Permit/ }).press("Enter");
+    const editor = page.getByTestId("gantt-editor");
+    await editor.locator('[name="due"]').fill("2028-03-05");
+    await editor.locator("form").first().locator("button").press("Enter");
+    await expect(editor.locator("p")).toContainText("2028-03-05");
+    await editor.locator("select").selectOption("0");
+    await editor.locator("form").last().locator("button").press("Enter");
+    await expect(chart.locator("svg path")).toHaveCount(1);
+    await page.getByTestId("planning").locator(":scope > summary").press("Enter");
+    const form = page.getByTestId("scenario-form");
+    await form.locator('[name="title"]').fill("Both");
+    await form.locator('[name="owner"]').fill("Lead");
+    await form.locator('button[type="button"]').first().press("Enter");
+    await expect(form.locator("fieldset")).toHaveCount(2);
+    for (const field of await form.locator('input[type="date"]').all()) await field.fill("2028-03-05");
+    await form.locator('button[type="submit"]').press("Enter");
+    const snapshotView = page.getByTestId("scenarios").locator("details");
+    await snapshotView.locator("summary").press("Enter");
+    await expect(snapshotView.locator("tbody")).toContainText(/Over capacity|تجاوز السعة/);
+    await expect(snapshotView).toContainText("Survey");
+    await expect(snapshotView).toContainText("Permit");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.reload();
+    await expect(page.locator("#task-1")).toContainText("Survey");
+    await expect(page.locator("#task-1")).toContainText(locale === "ar-OM" ? "فرق الأيام 3" : "Change in days 3");
+    expect(revision).toBe(3);
+  });
+}

@@ -1,0 +1,133 @@
+import { useState, type FormEventHandler } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { Data, Edit, Item } from "@/api/projects";
+import { choice, field, layout } from "./fields";
+
+type Props = {
+  rows: Item[]; data: Data; revision: number; blocked: boolean; canUpdate: boolean;
+  focusTask: (task: Item) => void;
+  submit: (build: (form: FormData) => Edit) => FormEventHandler<HTMLFormElement>;
+};
+
+// Parse ISO calendar days at UTC midnight. Date.UTC treats years 1–99 as 1901–1999.
+const day = (date: string) => Date.parse(date + "T00:00:00Z") / 86400000;
+const iso = (ordinal: number) => new Date(ordinal * 86400000).toISOString().slice(0, 10);
+const rowHeight = 64;
+
+export function Gantt(props: Props) {
+  const { t } = useTranslation("projects");
+  const [open, setOpen] = useState(false);
+  return <details data-testid="gantt" className="space-y-3" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary className="cursor-pointer font-semibold">{t("gantt")}</summary>
+    {open && (props.rows.length ? <Schedule {...props} /> : <p>{t("noMatch")}</p>)}
+  </details>;
+}
+
+function Schedule({ rows, data, revision, blocked, canUpdate, focusTask, submit }: Props) {
+  const { t, i18n } = useTranslation("projects");
+  const [selected, select] = useState("");
+  const item = rows.find(r => r.id === selected);
+  const prior = data.items.find(r => r.id === item?.prerequisite);
+  const first = Math.min(...rows.map(r => day(r.start ?? r.due)));
+  const last = Math.max(...rows.map(r => day(r.due)));
+  const span = last - first + 1;
+  const bars = rows.map((task, index) => {
+    const start = day(task.start ?? task.due);
+    const length = day(task.due) - start + 1;
+    return { task, index, length, x: (start - first) / span, width: length / span };
+  });
+  const byId = new Map(bars.map(b => [b.task.id, b]));
+  const dates = Array.from({ length: Math.min(5, span) }, (_, i) =>
+    iso(first + Math.round(i * (span - 1) / Math.max(1, Math.min(4, span - 1)))));
+  const editing = item && canUpdate && !item.done;
+  const projectNames = new Map(data.projects.map(p => [p.id, p.title]));
+  return <>
+    <p>{t("ganttHint")}</p>
+    <div className="max-h-[28rem] overflow-auto rounded-lg border" role="region" aria-label={t("gantt")}>
+      <div className="min-w-[720px]" dir="ltr">
+        <div className="sticky top-0 z-20 flex items-center border-b bg-[var(--color-card)] px-2 py-2 text-xs font-medium">
+          <span className="w-[190px] shrink-0" dir={i18n.dir()}>{t("work")}</span>
+          <div className="relative h-4 grow tabular-nums">{dates.map(date =>
+            <time key={date} className="absolute whitespace-nowrap" style={{
+              left: "clamp(38px, " + ((day(date) - first + 0.5) / span * 100) + "%, calc(100% - 38px))",
+              transform: "translateX(-50%)",
+            }}>{date}</time>)}</div>
+        </div>
+        <div className="relative">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-[198px] right-2">
+            {dates.map(date => <span key={date} className="absolute inset-y-0 border-s border-dashed opacity-60"
+              style={{ left: ((day(date) - first + 0.5) / span * 100) + "%" }} />)}
+            <svg className="absolute inset-0 h-full w-full" viewBox={"0 0 1000 " + rows.length * rowHeight} preserveAspectRatio="none">
+              {bars.map(({ task, index, x }) => {
+                const parent = byId.get(task.prerequisite ?? "");
+                if (!parent) return null;
+                const from = (parent.x + parent.width) * 1000;
+                const to = x * 1000;
+                const y = (parent.index + 0.5) * rowHeight;
+                const end = (index + 0.5) * rowHeight;
+                const elbow = Math.max(8, Math.min(992, (from + to) / 2));
+                return <path key={task.id} d={["M", from, y, "H", elbow, "V", end, "H", to].join(" ")}
+                  vectorEffect="non-scaling-stroke" stroke="currentColor" strokeWidth="1.5" fill="none"
+                  opacity={item?.id === task.id ? 1 : 0.5} />;
+              })}
+            </svg>
+          </div>
+          {bars.map(({ task, x, width, length }) => {
+            const active = task.id === item?.id;
+            const label = [task.title, task.start ?? task.due, task.due, length, t("calendarDays"),
+              task.milestone ? t("milestone") : "", task.done ? t("done") : task.active ? t("active") : t("open")].join(" ");
+            return <button type="button" key={task.id} aria-label={label} title={label} aria-pressed={active}
+              onClick={() => select(task.id)} style={{ height: rowHeight }}
+              className="relative flex w-full items-center gap-2 border-b px-2 text-start hover:bg-primary/5 focus-visible:outline-2 focus-visible:-outline-offset-2 aria-pressed:bg-primary/10">
+              <span className="sticky left-0 z-10 w-[182px] shrink-0 bg-[var(--color-card)] p-1" dir={i18n.dir()}>
+                <bdi className="block truncate font-semibold">{task.title}</bdi>
+                <bdi className="block truncate text-xs">{task.milestone && "◆ "}{task.owner} · {length} {t("calendarDays")}</bdi>
+              </span>
+              <span className="relative h-6 grow" aria-hidden="true">
+                <span className={"absolute inset-y-0 rounded-sm " + (task.done ? "bg-emerald-600" : "bg-primary")}
+                  style={{ left: (x * 100) + "%", width: (width * 100) + "%", minWidth: 2 }} />
+                {task.milestone && <span className="absolute top-1.5 size-3 -translate-x-1/2 rotate-45 border bg-amber-400"
+                  style={{ left: ((x + width / 2) * 100) + "%" }} />}
+              </span>
+            </button>;
+          })}
+        </div>
+      </div>
+    </div>
+    {item && <div key={item.id + revision} className="space-y-3 rounded-lg border p-3" data-testid="gantt-editor">
+      <p role="status"><bdi className="font-semibold">{item.title}</bdi> · {item.done ? t("done") : item.active ? t("active") : t("open")}
+        {" · "}<bdi>{item.start ?? item.due} – {item.due}</bdi>
+        {item.baseline && <> · {t("baseline")} <bdi>{item.baseline}</bdi> · {t("variance")} <bdi>{day(item.due) - day(item.baseline)}</bdi></>}
+      </p>
+      <button type="button" className="underline" onClick={() => focusTask(item)}>{t("openTask")}</button>
+      {prior ? <button type="button" className="ms-3 underline" onClick={() => focusTask(prior)}>
+        {prior.done ? t("dependency") : t("blocked")} · <bdi>{prior.title} — {prior.owner}</bdi>
+      </button> : item.prerequisite && <p>{t("restricted")}</p>}
+      {editing && <>
+        <form className={layout} onSubmit={submit(f => ({
+          route: "update", action: "revise", id: item.id, title: item.title, owner: item.owner, phase: item.phase,
+          member: item.member, start: field(f, "start") || undefined, due: field(f, "due"),
+          resourceId: item.resourceId, estimateHours: item.estimateHours,
+        }))}>
+          <label>{t("from")}<Input type="date" dir="ltr" name="start" defaultValue={item.start ?? ""} /></label>
+          <label>{t("due")}<Input type="date" dir="ltr" name="due" defaultValue={item.due} required /></label>
+          <Button type="submit" disabled={blocked}>{t("saveDates")}</Button>
+        </form>
+        <form className={layout} onSubmit={submit(f => ({
+          route: "update", action: "link", id: item.id, prerequisite: field(f, "prerequisite") || null,
+        }))}>
+          <label className="sm:col-span-2">{t("dependency")}
+            <select name="prerequisite" className={choice} defaultValue={item.prerequisite ?? ""}>
+              <option value="">{t("independent")}</option>
+              {data.items.filter(r => r.id !== item.id && (!item.active || r.done || r.id === item.prerequisite)).map(r =>
+                <option key={r.id} value={r.id}>{projectNames.get(r.projectId)} · {r.title} · {r.owner}</option>)}
+            </select>
+          </label>
+          <Button type="submit" disabled={blocked}>{t("saveDependency")}</Button>
+        </form>
+      </>}
+    </div>}
+  </>;
+}

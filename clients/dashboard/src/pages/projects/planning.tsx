@@ -33,13 +33,15 @@ function Distribution({ loads }: { loads: Load[] }) {
   const current = Math.min(page, last);
   const number = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 4 });
   if (!loads.length) return <p>{t("noLoad")}</p>;
-  return <div>
+  const comparison = loads[0].originalHours != null;
+  return <div className="overflow-x-auto">
     <table className="w-full text-start tabular-nums text-xs sm:text-sm [&_td]:pe-1 [&_th]:pe-1">
       <thead className="sticky top-0 bg-[var(--color-card)]"><tr>
-        {(["day", "load", "available", "balance"] as const).map(k => <th key={k} className="py-2 text-start">{t(k)}</th>)}
+        {(["day", ...(comparison ? ["beforeHours" as const] : []), "load", "available", "balance"] as const).map(k => <th key={k} className="py-2 text-start">{t(k)}</th>)}
       </tr></thead>
       <tbody>{loads.slice(current * size, (current + 1) * size).map(row => <tr key={row.date} className="border-t border-[var(--color-border)]">
         <td className="whitespace-nowrap py-2"><bdi dir="ltr">{row.date}</bdi></td>
+        {comparison && <td>{number.format(row.originalHours ?? 0)}</td>}
         <td>{number.format(row.hours)}</td><td>{number.format(row.capacity)}</td>
         <td className={row.overloaded ? "font-semibold text-[var(--color-destructive)]" : ""}>
           {row.overloaded ? t("overloaded") : t("within")}
@@ -111,27 +113,45 @@ function Capacity({ data: { calendars = [], loads = [] }, submit, canManage, blo
 function Scenarios({ data, submit, blocked, canManage }: Props) {
   const { t, i18n } = useTranslation("projects");
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [count, setCount] = useState(1);
   const tasks = data.items.filter(item => item.resourceId && !item.done);
   const scenarios = data.scenarios ?? [];
   const nextVersion = (name: string) => 1 + (scenarios.findLast(s => s.title.toUpperCase() === name.toUpperCase())?.version ?? 0);
+  const rows = Math.min(count, tasks.length);
   const projects = new Map(data.projects.map(p => [p.id, p.title]));
   return <div data-testid="scenarios" className="space-y-3 border-t pt-3">
     <h2 className="text-base font-semibold">{t("whatIf")}</h2>
     <p>{t("whatIfHint")}</p>
     {!tasks.length && <p>{t("estimateFirst")}</p>}
-    {!!tasks.length && canManage && <form className={layout} data-testid="scenario-form" onSubmit={submit(f => ({
-      route: "manage", action: "scenario", title: field(f, "title"), owner: field(f, "owner"),
-      version: nextVersion(field(f, "title")), id: field(f, "id"), start: field(f, "start"), due: field(f, "due"),
-    }))}>
+    {!!tasks.length && canManage && <form className={layout} data-testid="scenario-form" onSubmit={submit(f => {
+      const base = { title: field(f, "title"), owner: field(f, "owner"), version: nextVersion(field(f, "title")) };
+      const values = (name: string) => f.getAll(name).map(String);
+      const starts = values("start"), ends = values("due"), resources = values("resourceId");
+      const moves = values("id").map((id, i) => ({ id, start: starts[i], due: ends[i], resourceId: resources[i] || undefined }));
+      return moves.length === 1 && !moves[0].resourceId
+        ? { route: "manage", action: "scenario", ...base, ...moves[0] }
+        : { route: "manage", action: "scenario", ...base, moves };
+    })}>
       <label>{t("scenarioName")}<Input name="title" dir="auto" maxLength={140} required list="scenario-names" /></label>
       <datalist id="scenario-names">{[...new Set(scenarios.map(s => s.title))].map(name => <option key={name} value={name} />)}</datalist>
       <label>{t("owner")}<Input name="owner" dir="auto" maxLength={140} required /></label>
-      <label>{t("work")}<select name="id" className={choice}>
-        {tasks.map(i => <option key={i.id} value={i.id}>{projects.get(i.projectId)} · {i.title} · {i.owner} · {i.due}</option>)}
-      </select></label>
-      <label>{t("from")}<Input name="start" dir="ltr" type="date" required /></label>
-      <label>{t("due")}<Input name="due" dir="ltr" type="date" required /></label>
-      <Button disabled={blocked}>{t("simulate")}</Button>
+      {Array.from({ length: rows }, (_, index) => <fieldset key={index} className={"col-span-full min-w-0 border-t pt-2 " + layout}>
+        <legend className="font-semibold">{t("work")} {index + 1}</legend>
+        <label>{t("work")}<select name="id" className={choice} defaultValue={tasks[index].id}>
+          {tasks.map(i => <option key={i.id} value={i.id}>{projects.get(i.projectId)} · {i.title} · {i.owner} · {i.due}</option>)}
+        </select></label>
+        <label>{t("from")}<Input name="start" dir="ltr" type="date" required /></label>
+        <label>{t("due")}<Input name="due" dir="ltr" type="date" required /></label>
+        <label>{t("resource")}<select name="resourceId" className={choice}>
+          <option value="">{t("keepResource")}</option>
+          {data.calendars?.map(c => <option key={c.id} value={c.id}>{c.title} · {c.owner}</option>)}
+        </select></label>
+      </fieldset>)}
+      <div className="col-span-full flex flex-wrap gap-2">
+        {rows < tasks.length && <Button type="button" variant="outline" onClick={() => setCount(rows + 1)}>{t("addMove")}</Button>}
+        {rows > 1 && <Button type="button" variant="outline" onClick={() => setCount(rows - 1)}>{t("removeMove")}</Button>}
+        <Button type="submit" disabled={blocked}>{t("simulate")}</Button>
+      </div>
     </form>}
     {!scenarios.length && <p>{t("emptyScenario")}</p>}
     {scenarios.slice().reverse().map(s => <details className="space-y-2 border-s-2 ps-3" key={JSON.stringify([s.title, s.version])}
@@ -145,10 +165,20 @@ function Scenarios({ data, submit, blocked, canManage }: Props) {
         });
       }}>
       <summary className="cursor-pointer font-semibold"><bdi>{s.title}</bdi> · {t("version")} {s.version} · <bdi>{s.owner}</bdi> · {t("overloadDays")} {s.loads.filter(l => l.overloaded).length}</summary>
-      <p><bdi>{data.items.find(i => i.id === s.taskId)?.title}</bdi> · <bdi>{data.calendars?.find(c => c.id === s.resourceId)?.title}</bdi> · {t("estimateHours")} <bdi>{s.estimateHours}</bdi></p>
-      <p>{t("original")} <bdi>{s.originalStart ?? s.originalDue} – {s.originalDue}</bdi> · {t("proposed")} <bdi>{s.start} – {s.due}</bdi></p>
+      {(s.moves ?? [{ ...s, taskTitle: data.items.find(i => i.id === s.taskId)?.title,
+        resourceTitle: data.calendars?.find(c => c.id === s.resourceId)?.title, originalResourceTitle: undefined }]).map(m =>
+        <div key={m.taskId ?? s.baseRevision} className="border-t pt-2">
+          <p><bdi>{m.taskTitle}</bdi> · {t("estimateHours")} <bdi>{m.estimateHours}</bdi></p>
+          <p>{t("original")} <bdi>{m.originalResourceTitle ?? m.resourceTitle}</bdi> · <bdi>{m.originalStart ?? m.originalDue} – {m.originalDue}</bdi></p>
+          <p>{t("proposed")} <bdi>{m.resourceTitle}</bdi> · <bdi>{m.start} – {m.due}</bdi></p>
+        </div>)}
       <p>{t("revision")} {s.baseRevision} · <bdi>{s.actor}</bdi> · <bdi>{new Date(s.recorded).toLocaleString(i18n.language)}</bdi></p>
-      {expanded.has(s.baseRevision) && <Distribution loads={s.loads} />}
+      {expanded.has(s.baseRevision) && (s.moves ? [...new Set(s.loads.map(l => l.resourceId))].map(id =>
+        <section key={id} className="space-y-1">
+          <h3 className="font-semibold"><bdi>{s.moves?.find(m => m.resourceId === id)?.resourceTitle ??
+            s.moves?.find(m => m.originalResourceId === id)?.originalResourceTitle}</bdi></h3>
+          <Distribution loads={s.loads.filter(l => l.resourceId === id)} />
+        </section>) : <Distribution loads={s.loads} />)}
     </details>)}
   </div>;
 }

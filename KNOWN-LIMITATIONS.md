@@ -6,6 +6,6 @@ Each task accepts one prerequisite anywhere in its portfolio. Completion is fina
 
 [Current limits](docs/en/known-limitations.md) · [القيود المعروفة](docs/ar/known-limitations.md) · [Verification](docs/TEST-EVIDENCE.md)
 
-Calendars, daily workload, versioned simulations and nested portfolio totals are included in this review. A scenario moves one task without changing live dates. Groups share the workspace access boundary. See [limits and recovery](docs/CLOSURE.md).
+Calendars, daily workload, versioned simulations and nested portfolio totals are included in this review. One scenario can move several estimated tasks across working calendars without changing live dates. Groups share the workspace access boundary. See [limits and recovery](docs/CLOSURE.md).
 
-تشمل المراجعة تقويمات الموارد وعبء كل يوم ونسخ المحاكاة وتجميع المحافظ المتداخلة. تنقل المحاكاة مهمة واحدة دون تعديل التواريخ المعتمدة. تخضع المجموعات لصلاحيات مساحة العمل. راجع [الحدود والاستعادة](docs/CLOSURE.md).
+تشمل المراجعة تقويمات الموارد وعبء كل يوم ونسخ المحاكاة وتجميع المحافظ المتداخلة. تختبر المحاكاة نقل عدة مهام مقدّرة بين تقويمات الموارد دون تعديل المواعيد المعتمدة. تخضع المجموعات لصلاحيات مساحة العمل. راجع [الحدود والاستعادة](docs/CLOSURE.md).

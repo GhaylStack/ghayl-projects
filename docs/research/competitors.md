@@ -41,4 +41,4 @@ Rechecked the official OpenProject Gantt guide, Asana portfolio feature page and
 
 ## Owner scope update · 2026-12-13
 
-Calendars, daily workload, versioned simulations and nested portfolio totals are included in this review. A scenario moves one task without changing live dates. Groups share the workspace access boundary. See [limits and recovery](../CLOSURE.md).
+Calendars, daily workload, versioned simulations and nested portfolio totals are included in this review. One scenario can move several estimated tasks across working calendars without changing live dates. Groups share the workspace access boundary. See [limits and recovery](../CLOSURE.md).

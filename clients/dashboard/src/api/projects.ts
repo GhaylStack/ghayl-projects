@@ -2,9 +2,13 @@ import { apiFetch } from "@/lib/api-client";
 
 type Named = { id: string; title: string; owner: string; member?: string; objective?: string };
 export type Calendar = Named & { weekdays: number[]; hoursPerDay: number; daysOff: string[] };
-export type Load = { resourceId: string; date: string; hours: number; capacity: number; overloaded: boolean };
+export type Load = { resourceId: string; date: string; hours: number; capacity: number; overloaded: boolean; originalHours?: number };
 type Estimate = { resourceId?: string; estimateHours?: number };
+type Move = { id: string; start: string; due: string; resourceId?: string };
 type Scenario = {
+  moves?: Array<{ taskId: string; taskTitle: string; resourceId: string; resourceTitle: string;
+    originalResourceId: string; originalResourceTitle: string; originalStart?: string; originalDue: string;
+    start: string; due: string; estimateHours: number }>;
   title: string; owner: string; version: number; taskId: string; resourceId: string; estimateHours: number; start: string; due: string;
   originalStart?: string; originalDue: string; baseRevision: number; actor: string; recorded: string; loads: Load[];
 };
@@ -28,6 +32,7 @@ export type Data = {
 export type Edit =
   | { route: "manage"; action: "portfolio" | "movePortfolio" | "assignPortfolio"; id?: string; parent?: string; title: string; owner: string }
   | (Omit<Calendar, "id"> & { route: "manage"; action: "calendar"; id?: string })
+  | (Pick<Scenario, "title" | "owner" | "version"> & { route: "manage"; action: "scenario"; moves: Move[] })
   | (Pick<Scenario, "title" | "owner" | "start" | "due" | "version"> & { route: "manage"; action: "scenario"; id: string })
   | { route: "manage"; action: "initiative" | "project" | "health"; title: string; owner: string; parent?: string; next?: string; objective?: string; member?: string; riskOwner?: string; review?: string }
   | (Metric & { route: "manage"; action: "measure"; title: string; owner: string; parent: string })

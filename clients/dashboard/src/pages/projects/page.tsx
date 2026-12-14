@@ -8,6 +8,7 @@ import { ApiRequestError } from "@/lib/api-client";
 import { readUnits, readWorkspace, saveWorkspace, type Edit, type Item } from "@/api/projects";
 
 import { choice, layout, field, panel } from "./fields";
+import { Gantt } from "./gantt";
 import { Planning, EstimateFields } from "./planning";
 
 export function ProjectsPage() {
@@ -231,6 +232,8 @@ function Workspace({ subject, permissions, unit }: Access & { unit: string }) {
           {remembered && <span role="status">{t("remembered")}</span>}
           <Button variant="outline" disabled={query.isFetching || save.isPending} onClick={() => void download()}>{t("export")}</Button>
         </div>
+        <Gantt rows={scheduled} data={data} blocked={blocked} canUpdate={canUpdate}
+          revision={revision} focusTask={focusTask} submit={submit} />
         <details>
           <summary className="cursor-pointer font-semibold">{t("timeline")}</summary>
           {!scheduled.length && <p>{t("noMatch")}</p>}
