@@ -6,7 +6,7 @@
 A delivery lead can find blocked tasks across an initiative and explain why a completed project may still be at risk.</p>
 
 <p align="center">
-  <a href="https://ghaylstack.github.io/ghayl-projects/index.en.html#tour"><strong>Try the interactive demo →</strong></a> ·
+  <a href="https://ghaylstack.github.io/ghayl-projects/index.en.html#example"><strong>Try the interactive demo →</strong></a> ·
   <a href="https://github.com/GhaylStack/ghayl-projects/archive/refs/heads/preview.zip"><strong>Download source ZIP</strong></a> ·
   <a href="https://ghaylstack.github.io/ghayl-projects/docs/en/quickstart/"><strong>Run locally →</strong></a>
 </p>

@@ -6,7 +6,7 @@
 يحدّد مسؤول التنفيذ المهام المتوقفة في المبادرة ويوضّح سبب بقاء المشروع معرّضًا للخطر رغم اكتمال مهامه.</p>
 
 <p align="center" dir="rtl">
-  <a href="https://ghaylstack.github.io/ghayl-projects/#tour"><strong>جرّب غيل للمشاريع الآن ←</strong></a> ·
+  <a href="https://ghaylstack.github.io/ghayl-projects/#example"><strong>جرّب غيل للمشاريع الآن ←</strong></a> ·
   <a href="https://github.com/GhaylStack/ghayl-projects/archive/refs/heads/preview.zip"><strong>نزّل المصدر ZIP</strong></a> ·
   <a href="https://ghaylstack.github.io/ghayl-projects/docs/ar/quickstart/"><strong>شغّل التطبيق محليًا ←</strong></a>
 </p>
