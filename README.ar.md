@@ -1,33 +1,24 @@
+<p align="center"><a href="README.md" lang="en">English</a></p>
+
 <p align="center">
-  <a href="http://localhost:21413/?lang=ar"><img src="branding/showcase/cover-ar.svg" width="100%" alt="غيل للمشاريع — المبادرات وإدارة المشاريع"></a>
+  <a href="https://ghaylstack.github.io/ghayl-projects/"><img src="branding/showcase/cover-ar.svg" width="100%" alt="غيل للمشاريع — المبادرات وإدارة المشاريع"></a>
 </p>
 
 <p align="center" dir="rtl"><strong>خطّط للعمل وحدّد أسباب التعطّل.</strong><br>
 يحدّد مسؤول التنفيذ المهام المتوقفة في المبادرة ويوضّح سبب بقاء المشروع معرّضًا للخطر رغم اكتمال مهامه.</p>
 
 <p align="center" dir="rtl">
-  <a href="http://localhost:21410/login?culture=ar-OM"><strong>افتح التجربة المحلية ←</strong></a> ·
-  <a href="docs/ar/quickstart.md"><strong>شغّل التطبيق محليًا ←</strong></a>
+  <a href="https://ghaylstack.github.io/ghayl-projects/#tour"><strong>جرّب الآن</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/GhaylStack/ghayl-projects/archive/refs/heads/codex/ghayl-experience.zip"><strong>نزّل المصدر ZIP</strong></a> &nbsp; · &nbsp;
+  <a href="docs/ar/quickstart.md"><strong>دليل التشغيل</strong></a>
+  <br><sub>مثال تفاعلي بلا حساب · نسخة تطوير للتجربة ببيانات وهمية</sub>
 </p>
-
-<p align="center" dir="rtl">
-  <a href="http://localhost:21413/?lang=ar">موقع التطبيق</a> ·
-  <a href="docs/ar/product.md">جولة في التطبيق</a> ·
-  <a href="http://localhost:21413/docs/ar/">الدليل المحلي</a> ·
-  <a href="DEVELOPMENT.md">دليل المطوّر</a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/GhaylStack/ghayl-projects/actions/workflows/ci.yml"><img alt="Product CI" src="https://github.com/GhaylStack/ghayl-projects/actions/workflows/ci.yml/badge.svg?branch=codex%2Fprojects-release"></a>
-</p>
-
-<p align="center"><strong>العربية</strong> · <a href="README.md">English</a> · <a href="RELEASE-CHECKLIST.md">نسخة تطوير خاصة</a></p>
 
 <div dir="rtl" lang="ar">
 
 ## استكشف غيل للمشاريع
 
-[![غيل للمشاريع · المبادرات وإدارة المشاريع](site/showcase/ar.webp)](site/showcase/ar.webp)
+[![غيل للمشاريع · المبادرات وإدارة المشاريع](site/showcase/ar.webp)](https://ghaylstack.github.io/ghayl-projects/#tour)
 
 <p align="center" dir="rtl">
   <a href="site/showcase/en.webp">English</a> ·
@@ -35,11 +26,9 @@
   <a href="docs/ar/architecture.md">بنية النظام</a>
 </p>
 
-استخدم **لوحة الإدارة** لإعدادات المستأجر و**لوحة المؤسسة** للعمل اليومي. افتح [`/projects`](http://localhost:21410/projects) بعد تسجيل الدخول.
+استخدم **لوحة الإدارة** لإعدادات المستأجر و**لوحة المؤسسة** للعمل اليومي. افتح `/projects` بعد تسجيل الدخول.
 
-### جرّب التطبيق في المتصفح
-
-تعمل روابط التجربة المحلية أثناء تشغيل خدماتها على هذا الجهاز. سجّل الدخول بحساب اختبار واستخدم بيانات تجريبية فقط.
+### أول مهمة بعد التشغيل المحلي
 
 اربط اعتماد الخطة بإنهاء المسح وتحقّق من رفض الربط العكسي، ثم أتمّ المسح وتأكد من إتاحة الاعتماد.
 
@@ -73,7 +62,7 @@
 
 ### 1. جهّز بيئة العمل
 
-استخدم نسخة المصدر المجهزة التي تتضمن الحل والترحيل. ثبّت حزمة تطوير ‎.NET بالإصدار 11.0.101 وNode.js بالإصدار 26.14.0 وشغّل Docker بحاويات لينكس.
+فكّ [ملف المصدر](https://github.com/GhaylStack/ghayl-projects/archive/refs/heads/codex/ghayl-experience.zip) في مسار قصير. افتح `site/index.html` لتجربة المثال دون اتصال. لتشغيل التطبيق كاملًا استخدم بيئة تطوير معزولة. ثبّت حزمة تطوير ‎.NET بالإصدار 11.0.101 وNode.js بالإصدار 26.14.0 وشغّل Docker بحاويات لينكس.
 
 شغّل Docker أولًا. احتفظ بنسخة احتياطية من البيانات الدائمة والمفاتيح قبل الترقية.
 
@@ -108,12 +97,12 @@ if ($LASTEXITCODE) { throw "Preflight" }
 | المهمة | الدليل |
 | --- | --- |
 | البدء وحل المشكلات | [المقدمة](docs/ar/introduction.md) · [التشغيل السريع](docs/ar/quickstart.md) · [دليل ويندوز](docs/WINDOWS-LOCAL.md) |
-| استخدام التطبيق | [دليل الاستخدام](docs/ar/product.md) · [الدليل المحلي](http://localhost:21413/docs/ar/) |
+| استخدام التطبيق | [دليل الاستخدام](docs/ar/product.md) · [الدليل المنشور](https://ghaylstack.github.io/ghayl-projects/docs/ar/) |
 | التطوير والاختبار | [التطوير](docs/ar/development.md) · [الاختبارات](docs/ar/testing.md) |
 | النشر والاستعادة | [النشر](docs/ar/deployment.md) · [التقدّم](PROGRESS.md) |
 | الإبلاغ عن مشكلة | [المشكلات](https://github.com/GhaylStack/ghayl-projects/issues) · [الأمان](SECURITY.md) |
 
-لبناء الدليل المحلي استخدم `npm install --ignore-scripts` ثم `npm run docs:build`. افتح `site/index.html`.
+لبناء الدليل المحلي استخدم `npm ci --ignore-scripts` ثم `npm run docs:build`. افتح `site/index.html`.
 
 [دراسة المنافسين](docs/research/competitors.md) · [حالة التحقق](docs/TEST-EVIDENCE.md) · [GhaylStack 1.1.0](https://github.com/GhaylStack/ghaylstack/tree/8de49efb83121816f5842628946ce6a6096fc94b)
 
