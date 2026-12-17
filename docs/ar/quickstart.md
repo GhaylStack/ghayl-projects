@@ -2,7 +2,7 @@
 
 ## جرّب المثال أولًا
 
-[افتح التجربة التفاعلية](https://ghaylstack.github.io/ghayl-projects/#tour) في المتصفح دون تثبيت أو تسجيل دخول. لتجربتها دون اتصال، [نزّل ملف المصدر ZIP](https://github.com/GhaylStack/ghayl-projects/archive/refs/heads/preview.zip) وفكّه في مسار قصير وافتح `site/index.html`. يعمل المثال على بيانات وهمية داخل المتصفح.
+[افتح التجربة التفاعلية](https://ghaylstack.github.io/ghayl-projects/#tour) في المتصفح دون تثبيت أو تسجيل دخول. لتجربتها دون اتصال، [نزّل ملف المصدر ZIP](https://github.com/GhaylStack/ghayl-projects/archive/refs/heads/main.zip) وفكّه في مسار قصير وافتح `site/index.html`. يعمل المثال على بيانات وهمية داخل المتصفح.
 
 ## تشغيل التطبيق على جهازك
 
@@ -15,7 +15,7 @@
 إذا اخترت Git بدل التنزيل، نفّذ الأمرين الأولين. إذا فككت ملف ZIP فافتح المجلد ونفّذ أوامر الفحص من `dotnet --version`.
 
 ```sh
-git clone --branch preview https://github.com/GhaylStack/ghayl-projects.git
+git clone --branch main https://github.com/GhaylStack/ghayl-projects.git
 cd ghayl-projects
 dotnet --version
 node --version
